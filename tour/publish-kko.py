@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Publishes README.md and the screenshot tour (docs/tour) to a GitHub repo in one commit, without any source
-code: README.md has its other links pointed at jpwatters/APRSERJi, docs/tour goes as it is, and tour files
-that no longer exist here are removed there. Files that haven't changed aren't uploaded again.
+Publishes README.md, Readme.PDF, docs/architecture.pdf and the screenshot tour (docs/tour) to a GitHub repo
+in one commit, without any source code: README.md has its other links pointed at jpwatters/APRSERJi, the
+PDFs and docs/tour go as they are, and tour files that no longer exist here are removed there. Files that haven't changed aren't uploaded again.
 Used by pushkko.sh. Needs GH_TOKEN (pushkko.sh passes the KC9KKO gh login's token).
 Usage: publish-kko.py OWNER/REPO "commit message"
 """
@@ -45,6 +45,11 @@ def local_files():
                              os.path.join(ROOT, "README.md"), "/dev/stdout", "--keep-tour"],
                             capture_output=True, check=True).stdout
     files["README.md"] = readme
+    # The README and the architecture notes as PDFs, at the same paths as in jpwatters/APRSERJi.
+    for path in ("Readme.PDF", "docs/architecture.pdf"):
+        full = os.path.join(ROOT, path)
+        if os.path.isfile(full):
+            files[path] = open(full, "rb").read()
     tour = os.path.join(ROOT, "docs/tour")
     for folder, _, names in os.walk(tour):
         for name in names:
@@ -85,7 +90,7 @@ def main():
             changes.append({"path": path, "mode": "100644", "type": "blob", "sha": None})
             print(f"  removed {path}")
     if not changes:
-        print(f"README.md and the tour on {REPO} are already up to date.")
+        print(f"README.md, the PDFs and the tour on {REPO} are already up to date.")
         return
     tree = call("POST", f"/repos/{REPO}/git/trees", {"base_tree": base_tree, "tree": changes})["sha"]
     commit = call("POST", f"/repos/{REPO}/git/commits", {"message": MESSAGE, "tree": tree, "parents": [head]})["sha"]

@@ -1,5 +1,6 @@
 #!/bin/zsh
 # Publish a new APRSERJi version: push the code, then post a signed, notarized DMG on GitHub Releases.
+# The DMG (made by release-devid.sh) holds the app, the tour, APRSERJi.pdf, Readme.PDF and architecture.pdf.
 # Usage: ./release.sh 0.2.0
 set -euo pipefail
 VERSION=${1:?usage: ./release.sh <version, e.g. 0.2.0>}

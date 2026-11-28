@@ -17,6 +17,11 @@ BRANCH=$(git branch --show-current)
 # Keep Finder's .DS_Store files out of the repository.
 grep -qxF '.DS_Store' .gitignore 2>/dev/null || echo '.DS_Store' >> .gitignore
 
+# Readme.PDF and docs/architecture.pdf go on the disk image and to kc9kko/APRSERJi-MacOS; say so when
+# their Markdown is newer, so they can be made again before a release.
+[ -f Readme.PDF ] && [ README.md -nt Readme.PDF ] && echo "Note: README.md is newer than Readme.PDF; make the PDF again if it changed."
+[ -f docs/architecture.pdf ] && [ docs/architecture.md -nt docs/architecture.pdf ] && echo "Note: docs/architecture.md is newer than docs/architecture.pdf; make the PDF again if it changed."
+
 git add -A
 if git diff --cached --quiet; then
   echo "No new changes to commit."

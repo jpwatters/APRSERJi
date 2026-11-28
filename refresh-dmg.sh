@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Rebuild the disk image of a version that is already released, from its notarized app in build/DeveloperID,
-# with the current docs/APRSERJi.pdf and tour; sign, notarize and staple it; and replace it (and its checksum)
+# with the current docs/APRSERJi.pdf, Readme.PDF, docs/architecture.pdf and tour; sign, notarize and staple it; and replace it (and its checksum)
 # on the jpwatters/APRSERJi and kc9kko/APRSERJi-MacOS releases. The app itself is not rebuilt.
 # Usage: ./refresh-dmg.sh 0.5.12
 set -euo pipefail
@@ -34,6 +34,8 @@ if [ -f docs/tour/index.html ]; then
   python3 tour/readme-links.py README.md "$STAGE/APRSERJi Tour/APRSERJi README.md"
 fi
 [ -f docs/APRSERJi.pdf ] && cp docs/APRSERJi.pdf "$STAGE/APRSERJi.pdf"
+[ -f Readme.PDF ] && cp Readme.PDF "$STAGE/Readme.PDF"
+[ -f docs/architecture.pdf ] && cp docs/architecture.pdf "$STAGE/architecture.pdf"
 hdiutil create -volname APRSERJi -srcfolder "$STAGE" -ov -format UDZO "$OUT/APRSERJi.dmg"
 codesign --sign "$IDENTITY" --timestamp "$OUT/APRSERJi.dmg"
 
