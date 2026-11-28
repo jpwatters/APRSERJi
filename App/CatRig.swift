@@ -43,11 +43,12 @@ enum RigMode: String, CaseIterable, Identifiable {
 
 /**
  A virtual radio for CAT programs (WSJT-X, loggers, satellite trackers, Hamlib).
- On iPhone and iPad, programs on other devices on the local network connect to its TCP port.
+ Programs on other devices on the local network connect to its TCP port, over IPv6 or IPv4; connections
+ from outside the local network are refused.
  Besides Kenwood and Hamlib, it takes APRSERJi's own commands (MP zoom, MC channel, MF frequencies
  and tone, MT track, MZ zoom to, MB beacon) — see `extensionCommand`.
- Other programs on this Mac connect over TCP on the IPv6 loopback [::1] (and
- 127.0.0.1), or open a pseudo-terminal serial device, and send Kenwood TS-480
+ Programs on the same Mac connect over TCP on the loopback ([::1] or 127.0.0.1), or open a
+ pseudo-terminal serial device, and send Kenwood TS-480
  commands (FA; MD; IF; TX; …) or Hamlib rigctld commands (f, F, m, M, t, T,
  \dump_state …). APRSERJi answers like a rig: it remembers the frequency, mode,
  VFO, split and PTT the programs set, shows them, and can put the frequency in
@@ -99,14 +100,11 @@ final class VirtualRig: ObservableObject {
         var ptyPath: String
     }
 
-    /** True on iPhone and iPad: the port is reached from other devices on the local network. */
-    static let acceptsNetwork: Bool = {
-        #if os(macOS)
-        return false
-        #else
-        return true
-        #endif
-    }()
+    /**
+     The port is reached from other devices on the local network as well as from this device's loopback
+     (one listener on every interface, IPv6 and IPv4).
+     */
+    static let acceptsNetwork = true
 
     private init() {
         let d = UserDefaults.standard
@@ -148,7 +146,7 @@ final class VirtualRig: ObservableObject {
         }
         var listening: [String] = []
         var problems: [String] = []
-        // Mac: only this Mac's loopback addresses. iPhone/iPad: every interface (Wi-Fi, hotspot), IPv6 and IPv4.
+        // Every interface (loopback, Ethernet, Wi-Fi, hotspot), IPv6 and IPv4.
         let endpoints: [(NWEndpoint.Host?, String)] = Self.acceptsNetwork
             ? [(nil, "port")]
             : [(.ipv6(.loopback), "[::1]"), (.ipv4(.loopback), "127.0.0.1")]
@@ -172,7 +170,10 @@ final class VirtualRig: ObservableObject {
         var text = listening.isEmpty ? "Not listening" : "Listening on " + listening.joined(separator: " and ")
         if Self.acceptsNetwork, !listening.isEmpty {
             let addresses = Self.localAddresses()
-            text += addresses.isEmpty ? " (no network address yet)" : " · connect to " + addresses.map { $0.contains(":") ? "[\($0)]:\(c.port)" : "\($0):\(c.port)" }.joined(separator: " or ")
+            #if os(macOS)
+            text += " · on this Mac connect to [::1]:\(c.port) or 127.0.0.1:\(c.port)"
+            #endif
+            text += addresses.isEmpty ? " (no network address yet)" : " · from the local network connect to " + addresses.map { $0.contains(":") ? "[\($0)]:\(c.port)" : "\($0):\(c.port)" }.joined(separator: " or ")
         }
         #if os(macOS)
         if c.pty {
@@ -205,6 +206,11 @@ final class VirtualRig: ObservableObject {
     // MARK: TCP connections
 
     private func accept(_ conn: NWConnection) {
+        // Only this device and the local network; a CAT port open to the internet would let anyone retune.
+        guard Self.isLocal(conn.endpoint) else {
+            conn.cancel()
+            return
+        }
         let key = ObjectIdentifier(conn)
         connections[key] = conn
         publishClients()
@@ -465,6 +471,33 @@ final class VirtualRig: ObservableObject {
     }
 
     /** This device's Wi-Fi/hotspot addresses, for telling other devices where to connect. */
+    /** Loopback, private (RFC 1918), link-local and unique-local addresses: this device and the local network. */
+    static func isLocal(_ endpoint: NWEndpoint) -> Bool {
+        guard case .hostPort(let host, _) = endpoint else { return false }
+        switch host {
+        case .ipv4(let a):
+            return isLocalIPv4(Array(a.rawValue))
+        case .ipv6(let a):
+            let b = Array(a.rawValue)
+            guard b.count == 16 else { return false }
+            if b[0..<15].allSatisfy({ $0 == 0 }) && b[15] == 1 { return true }               // ::1
+            if b[0] == 0xFE && (b[1] & 0xC0) == 0x80 { return true }                          // fe80::/10
+            if (b[0] & 0xFE) == 0xFC { return true }                                          // fc00::/7
+            if b[0..<10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {          // ::ffff:a.b.c.d
+                return isLocalIPv4(Array(b[12..<16]))
+            }
+            return false
+        default:
+            return false
+        }
+    }
+
+    private static func isLocalIPv4(_ b: [UInt8]) -> Bool {
+        guard b.count == 4 else { return false }
+        return b[0] == 127 || b[0] == 10 || (b[0] == 172 && (16...31).contains(b[1]))
+            || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)
+    }
+
     static func localAddresses() -> [String] {
         var out: [String] = []
         var list: UnsafeMutablePointer<ifaddrs>?
@@ -801,7 +834,7 @@ struct CatRigSection: View {
                 .onChange(of: enabled) { _, _ in rig.apply() }
             if enabled {
                 #if os(macOS)
-                TextField("TCP port (IPv6 [::1] and 127.0.0.1)", value: $port, format: .number.grouping(.never))
+                TextField("TCP port (this Mac and the local network)", value: $port, format: .number.grouping(.never))
                     .onSubmit { rig.apply() }
                 Toggle("Also a serial device", isOn: $pty)
                     .onChange(of: pty) { _, _ in rig.apply() }
@@ -857,7 +890,7 @@ struct CatRigSection: View {
 
     private static func footer(port: Int) -> String {
         #if os(macOS)
-        return "Lets other programs on this Mac send CAT commands to APRSERJi as if it were a radio. In WSJT-X, a logger or a satellite tracker choose Rig “Hamlib NET rigctl” with server [::1]:\(String(port)) (or localhost:\(String(port))), or a Kenwood TS-480 on the serial device. APRSERJi answers Kenwood (FA; MD; IF; TX; …) and Hamlib rigctld (f, F, m, M, t, T …) commands, keeps the frequency, mode, VFO and PTT they set, and can begin its beacon comment with the frequency (e.g. 146.520MHz). Nothing is transmitted because of a CAT command." + ownCommands
+        return "Lets other programs on this Mac, or on other computers on your local network, send CAT commands to APRSERJi as if it were a radio. In WSJT-X, a logger or a satellite tracker choose Rig “Hamlib NET rigctl” with server [::1]:\(String(port)) (or localhost:\(String(port))) on this Mac, or this Mac's address and port from another computer, or a Kenwood TS-480 on the serial device. Connections from outside the local network are refused. APRSERJi answers Kenwood (FA; MD; IF; TX; …) and Hamlib rigctld (f, F, m, M, t, T …) commands, keeps the frequency, mode, VFO and PTT they set, and can begin its beacon comment with the frequency (e.g. 146.520MHz). Nothing is transmitted because of a CAT command." + ownCommands
         #else
         return "Lets programs on other devices on this Wi-Fi network or hotspot send CAT commands to APRSERJi as if it were a radio, at the address shown above. It works while APRSERJi is open (the screen stays on while it is). APRSERJi answers Kenwood (FA; MD; IF; …) and Hamlib rigctld (f, F, m, M …) commands and keeps the frequency, mode and tone they set. Nothing is transmitted because of a CAT command." + ownCommands
         #endif

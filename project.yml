@@ -99,6 +99,7 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.kc9kko.APRSERJi
         WKRunsIndependentlyOfCompanionApp: false
+        NSLocationWhenInUseUsageDescription: APRSERJi uses your Watch's location for Beacon now, so the iPhone can send your position even when it has no recent fix.
     sources: [Watch, WatchShared]
     settings:
       base:

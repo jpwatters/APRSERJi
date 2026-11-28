@@ -214,7 +214,35 @@ class AppleAprs @Throws(Exception::class) constructor(path: String, private val 
         beaconLast.value = 0L
         activeClient.value = next
         ensureSession()
-        next.start(config)
+        // Connect over IPv4 to servers that answer: look up the servers' IPv4 addresses and test them
+        // (off the main thread) and give the client only those that answer. A network that blocks some
+        // servers (a geofence, say) drops the connection silently, and the client would wait on it. If a
+        // connection still stalls for 30 seconds, test again and start over.
+        scope.launch(Dispatchers.Default) {
+            suspend fun reachableConfig(): AprsIsConfig {
+                val endpoints = Ipv4.answering((listOf(AprsEndpoint(config.host, config.port)) + config.fallbackServers)
+                    .map { it.host to it.port }).shuffled().take(17)
+                return runCatching {
+                    config.copy(host = endpoints[0].first, port = endpoints[0].second,
+                        fallbackServers = endpoints.drop(1).map { AprsEndpoint(it.first, it.second) })
+                }.getOrDefault(config)
+            }
+            withContext(Dispatchers.Main) { if (client === next) next.start(reachableConfig()) }
+            var stalledSince = 0L
+            while (client === next) {
+                delay(5_000)
+                if (next.state.value == AprsConnectionState.CONNECTING) {
+                    if (stalledSince == 0L) stalledSince = now()
+                    if (now() - stalledSince > 30_000) {
+                        stalledSince = 0L
+                        val retry = reachableConfig()
+                        withContext(Dispatchers.Main) { if (client === next) next.start(retry) }
+                    }
+                } else {
+                    stalledSince = 0L
+                }
+            }
+        }
         return true
     }
 

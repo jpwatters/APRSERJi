@@ -100,18 +100,52 @@ struct WatchSnapshot: Codable, Equatable {
     }
 }
 
+/** One Beacon now from the Watch, with the Watch's own position when it has one. */
+struct BeaconRequest: Equatable {
+    var id = UUID().uuidString
+    var latitude: Double?
+    var longitude: Double?
+    var accuracy: Double?
+    var time: Date?
+}
+
+/** The iPhone's answer to a Beacon now: sent, or why not. */
+struct BeaconResult: Equatable {
+    static let key = "beaconResult"
+    let id: String
+    let ok: Bool
+    let detail: String
+
+    var dictionary: [String: Any] { [Self.key: id, "ok": ok, "detail": detail] }
+
+    init(id: String, ok: Bool, detail: String) {
+        self.id = id; self.ok = ok; self.detail = detail
+    }
+
+    init?(_ dictionary: [String: Any]) {
+        guard let id = dictionary[Self.key] as? String else { return nil }
+        self.init(id: id, ok: dictionary["ok"] as? Bool ?? false, detail: dictionary["detail"] as? String ?? "")
+    }
+}
+
 /** A request from the Watch, carried in a WatchConnectivity message or user-info transfer. */
 enum WatchCommand {
     static let key = "command"
 
-    case beaconNow
+    case beaconNow(BeaconRequest)
     case send(to: String, text: String)
     case markRead(peer: String)
     case refresh
 
     var dictionary: [String: Any] {
         switch self {
-        case .beaconNow: return [Self.key: "beacon"]
+        case .beaconNow(let r):
+            var d: [String: Any] = [Self.key: "beacon", "id": r.id]
+            if let v = r.latitude { d["lat"] = v }
+            if let v = r.longitude { d["lon"] = v }
+            if let v = r.accuracy { d["acc"] = v }
+            if let v = r.time { d["time"] = v.timeIntervalSince1970 }
+            return d
         case .send(let to, let text): return [Self.key: "send", "to": to, "text": text]
         case .markRead(let peer): return [Self.key: "read", "peer": peer]
         case .refresh: return [Self.key: "refresh"]
@@ -120,7 +154,14 @@ enum WatchCommand {
 
     init?(_ dictionary: [String: Any]) {
         switch dictionary[Self.key] as? String {
-        case "beacon": self = .beaconNow
+        case "beacon":
+            var r = BeaconRequest()
+            if let id = dictionary["id"] as? String { r.id = id }
+            r.latitude = dictionary["lat"] as? Double
+            r.longitude = dictionary["lon"] as? Double
+            r.accuracy = dictionary["acc"] as? Double
+            r.time = (dictionary["time"] as? Double).map { Date(timeIntervalSince1970: $0) }
+            self = .beaconNow(r)
         case "send":
             guard let to = dictionary["to"] as? String, let text = dictionary["text"] as? String else { return nil }
             self = .send(to: to, text: text)

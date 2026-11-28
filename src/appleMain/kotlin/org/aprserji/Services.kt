@@ -144,12 +144,16 @@ internal class SyslogSender(private val scope: CoroutineScope) {
     fun stop() { job?.cancel(); job = null }
 }
 
-/** One-shot Citizen Weather Observer Program upload: log in receive-only, send the report, close. */
+/**
+ * One-shot Citizen Weather Observer Program upload: log in receive-only, send the report, close. Like APRS-IS,
+ * an internet server, so it connects over IPv4 (local devices such as TNCs, GPS feeds and CAT programs may use
+ * IPv6).
+ */
 internal object CwopUploader {
     suspend fun upload(host: String, port: Int, callsign: String, passcode: String, packet: String, version: String) {
         val selector = SelectorManager(Dispatchers.Default)
         try {
-            val socket = withTimeout(20_000) { aSocket(selector).tcp().connect(host, port) }
+            val socket = withTimeout(20_000) { aSocket(selector).tcp().connect(Ipv4.pick(host), port) }
             try {
                 val input = socket.openReadChannel()
                 val output = socket.openWriteChannel(autoFlush = true)

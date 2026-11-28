@@ -2,12 +2,17 @@
 import AprsCore
 import CoreLocation
 import Foundation
+import UIKit
 import WatchConnectivity
 
 /**
  The iPhone end of the Apple Watch companion app. Once a second the map's loop calls [tick], which sends the
  Watch a small snapshot (nearest stations, recent conversations, beacon status) whenever something changed, and
  carries out what the Watch asked for (beacon now, send a message, mark a conversation read).
+
+ Beacon now also works when APRSERJi isn't open: the Watch's message launches the app in the background, and
+ [beaconInBackground] connects with the saved passcode, sends one beacon from the Watch's position (or the
+ fixed one), and disconnects. Either way the Watch is told whether the beacon went out.
  */
 @MainActor
 final class WatchCompanion: NSObject {
@@ -22,6 +27,13 @@ final class WatchCompanion: NSObject {
     private var lastSent: WatchSnapshot?
     private var lastSentAt = Date.distantPast
     private var forceSend = false
+    /** When the map's loop last ran: if it hasn't for a few seconds, the app is in the background. */
+    private var lastTick = Date.distantPast
+    /** A Beacon now that the open app passed to the engine: its id, the last beacon time before it, and when. */
+    private var awaitingBeacon: (id: String, before: Int64, since: Date)?
+    /** Beacon now requests being handled or answered, by id, so a repeated request isn't beaconed twice. */
+    private var beaconsInProgress: Set<String> = []
+    private var beaconResults: [String: BeaconResult] = [:]
 
     private static let stationLimit = 25
     private static let conversationLimit = 8
@@ -41,12 +53,16 @@ final class WatchCompanion: NSObject {
         return session.isPaired && session.isWatchAppInstalled
     }
 
+    private var appIsRunningItsLoop: Bool { Date().timeIntervalSince(lastTick) < 3 }
+
     func tick(core: AppleAprs, account: String, canSend: Bool, connection: String,
               stations: [StationDetail], origin: CLLocationCoordinate2D?, revision: Int64) {
         guard session != nil else { return }
+        lastTick = Date()
         let commands = pending
         pending = []
         for command in commands { run(command, core: core, account: account) }
+        checkAwaitedBeacon(core: core)
         guard watchReady else { return }
 
         if revision != loadedRevision && !loading && AprsProtocol.shared.validCallsign(value: account) {
@@ -93,7 +109,8 @@ final class WatchCompanion: NSObject {
 
     private func run(_ command: WatchCommand, core: AppleAprs, account: String) {
         switch command {
-        case .beaconNow:
+        case .beaconNow(let request):
+            awaitingBeacon = (request.id, core.lastBeaconMillis, Date())
             core.beaconNow()
             forceSend = true
         case .send(let to, let text):
@@ -114,6 +131,128 @@ final class WatchCompanion: NSObject {
             forceSend = true
         }
     }
+
+    /** Tells the Watch once the open app's beacon has gone out, or after 20 seconds why it hasn't. */
+    private func checkAwaitedBeacon(core: AppleAprs) {
+        guard let waiting = awaitingBeacon else { return }
+        if core.lastBeaconMillis > waiting.before {
+            awaitingBeacon = nil
+            report(BeaconResult(id: waiting.id, ok: true, detail: Self.sentText(core.lastBeaconMillis)))
+        } else if Date().timeIntervalSince(waiting.since) > 20 {
+            awaitingBeacon = nil
+            report(BeaconResult(id: waiting.id, ok: false, detail: WatchSnapshot.beaconText(core.beaconState)))
+        }
+    }
+
+    private static func sentText(_ millis: Int64) -> String {
+        "Beacon sent at " + Date(timeIntervalSince1970: Double(millis) / 1000).formatted(date: .omitted, time: .shortened)
+    }
+
+    /** Sends a Beacon now result to the Watch: right away if it's listening, otherwise queued for it. */
+    private func report(_ result: BeaconResult) {
+        beaconsInProgress.remove(result.id)
+        beaconResults[result.id] = result
+        guard let session, session.activationState == .activated else { return }
+        if session.isReachable {
+            session.sendMessage(result.dictionary, replyHandler: nil) { _ in
+                session.transferUserInfo(result.dictionary)
+            }
+        } else {
+            session.transferUserInfo(result.dictionary)
+        }
+    }
+
+    // MARK: Beacon now while the app is in the background
+
+    /**
+     Connects with the saved passcode (unless already connected), beacons once and disconnects again if it
+     connected, all within the time iOS gives an app woken in the background.
+     */
+    private func beaconInBackground(_ request: BeaconRequest) {
+        var taskId = UIBackgroundTaskIdentifier.invalid
+        taskId = UIApplication.shared.beginBackgroundTask(withName: "Beacon now from the Watch") {
+            UIApplication.shared.endBackgroundTask(taskId)
+        }
+        Task {
+            let result = await Self.backgroundBeacon(request)
+            report(result)
+            UIApplication.shared.endBackgroundTask(taskId)
+        }
+    }
+
+    private static func backgroundBeacon(_ request: BeaconRequest) async -> BeaconResult {
+        func fail(_ text: String) -> BeaconResult { BeaconResult(id: request.id, ok: false, detail: text) }
+        let model = AprsModel.shared
+        guard let core = model.core else { return fail("APRSERJi couldn't open its storage on the iPhone") }
+        let d = UserDefaults.standard
+        let account = normalizedCallsign(d.string(forKey: "callsign") ?? "")
+        guard AprsProtocol.shared.validCallsign(value: account) else { return fail("No callsign set on the iPhone") }
+        guard let passcode = PasscodeKeychain.load(for: account) else {
+            return fail("No saved passcode: connect once with Enable sending on the iPhone")
+        }
+
+        // Where to beacon from: the fixed position if Setup says so, otherwise the Watch's fix, or a recent
+        // GPS fix from the iPhone.
+        core.setStation(callsign: account)
+        BeaconSync.apply(core: core, gps: GPSTracker(), defaults: d)
+        let source = BeaconSource(rawValue: d.string(forKey: "beaconSource") ?? "") ?? .gps
+        var position: CLLocationCoordinate2D?
+        if source == .fixed {
+            position = BeaconSync.fixedCoordinate(d)
+            if position == nil { return fail("Setup's fixed position isn't valid") }
+        } else if let lat = request.latitude, let lon = request.longitude, let time = request.time,
+                  Date().timeIntervalSince(time) < 120 {
+            position = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            core.updateBeaconPosition(latitude: lat, longitude: lon, accuracyMeters: max(0, request.accuracy ?? 50),
+                                      timeMillis: Int64(Date().timeIntervalSince1970 * 1000), speedKnots: -1,
+                                      courseDegrees: -1, altitudeMeters: .nan, moving: false)
+        } else if let last = GPSTracker.lastKnown(d), Date().timeIntervalSince1970 - d.double(forKey: "lastFixTime") < 600 {
+            position = last
+            core.updateBeaconPosition(latitude: last.latitude, longitude: last.longitude, accuracyMeters: 50,
+                                      timeMillis: Int64(d.double(forKey: "lastFixTime") * 1000), speedKnots: -1,
+                                      courseDegrees: -1, altitudeMeters: .nan, moving: false)
+        }
+        guard let here = position else { return fail("No position: the Watch had no fix and the iPhone has none from the last 10 minutes") }
+        core.setOwnPosition(latitude: here.latitude, longitude: here.longitude, altitudeMeters: .nan, valid: true)
+
+        // Connect, unless the app already is. A small receive area: this connection is only for the beacon.
+        var connectedHere = false
+        if !model.running {
+            let host = (d.string(forKey: "server") ?? "rotate.aprs2.net").trimmingCharacters(in: .whitespaces)
+            let port = Int32((d.string(forKey: "port") ?? "14580").trimmingCharacters(in: .whitespaces)) ?? 14580
+                        guard model.connect(account: account, passcode: passcode, host: host, port: port,
+                                areas: [CoverageArea(name: "GPS", coordinate: here, radiusMiles: 25)], watch: []) else {
+                return fail("Couldn't start the APRS-IS connection")
+            }
+            connectedHere = true
+        }
+        defer {
+            if connectedHere && UIApplication.shared.applicationState == .background { model.disconnect() }
+        }
+        let deadline = Date().addingTimeInterval(20)
+        while core.connectionState != "VERIFIED" && Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard core.connectionState == "VERIFIED" else { return fail("The APRS-IS server didn't verify the passcode in time") }
+
+        // The core's beacon loop runs once a second: give it a few rounds before trusting its state.
+        let before = core.lastBeaconMillis
+        let started = Date()
+        core.beaconNow()
+        while Date().timeIntervalSince(started) < 15 {
+            try? await Task.sleep(for: .milliseconds(500))
+            if core.lastBeaconMillis > before {
+                return BeaconResult(id: request.id, ok: true, detail: sentText(core.lastBeaconMillis))
+            }
+            if Date().timeIntervalSince(started) > 3,
+               ["OFF", "NO_POSITION", "LOW_ACCURACY", "TOO_SOON"].contains(core.beaconState) {
+                return fail(WatchSnapshot.beaconText(core.beaconState))
+            }
+        }
+        return fail(WatchSnapshot.beaconText(core.beaconState))
+    }
+
+    // MARK: Snapshot
 
     private static func loadConversations(core: AppleAprs, account: String) async -> [WatchSnapshot.Conversation]? {
         guard let peers = try? await core.conversations(account: account) else { return nil }
@@ -157,6 +296,16 @@ final class WatchCompanion: NSObject {
 
     fileprivate func receive(_ dictionary: [String: Any]) {
         guard let command = WatchCommand(dictionary) else { return }
+        if case .beaconNow(let request) = command {
+            // A repeat of a request already answered gets the same answer; one still being handled is ignored.
+            if let done = beaconResults[request.id] { report(done); return }
+            guard !beaconsInProgress.contains(request.id) else { return }
+            beaconsInProgress.insert(request.id)
+            if !appIsRunningItsLoop {
+                beaconInBackground(request)
+                return
+            }
+        }
         pending.append(command)
     }
 }
@@ -185,7 +334,8 @@ extension WatchCompanion: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                              replyHandler: @escaping ([String: Any]) -> Void) {
         Task { @MainActor in self.receive(message) }
-        replyHandler(["ok": true])
+        // Tells the Watch the iPhone has the request; the beacon's result follows in its own message.
+        replyHandler(["accepted": message["id"] as? String ?? ""])
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {

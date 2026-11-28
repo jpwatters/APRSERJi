@@ -23,12 +23,26 @@ struct BeaconPage: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
-                    Button {
-                        store.send(.beaconNow, note: "Beacon requested")
-                    } label: {
-                        Label("Beacon now", systemImage: "dot.radiowaves.left.and.right")
+                    if store.beaconBusy {
+                        Button(role: .cancel) {
+                            store.stopBeacon()
+                        } label: {
+                            Label("Stop trying", systemImage: "xmark.circle")
+                        }
+                    } else {
+                        Button {
+                            store.beaconNow()
+                        } label: {
+                            Label("Beacon now", systemImage: "dot.radiowaves.left.and.right")
+                        }
                     }
-                    .disabled(snapshot.beaconState == "NOT_CONNECTED" || snapshot.beaconState == "NOT_VERIFIED")
+                    if let status = store.beaconStatus {
+                        HStack(spacing: 6) {
+                            if store.beaconBusy { ProgressView().frame(width: 16, height: 16) }
+                            Text(status).font(.footnote)
+                                .foregroundStyle(store.beaconOK == true ? .green : store.beaconOK == false ? .red : .secondary)
+                        }
+                    }
                     if let note = store.note {
                         Text(note).font(.footnote).foregroundStyle(.secondary)
                     }

@@ -5,11 +5,15 @@ import SwiftUI
 @main
 @MainActor
 struct APRSERJiApp: App {
-    @StateObject private var model = AprsModel()
+    @ObservedObject private var model = AprsModel.shared
 
     init() {
         // Become the notification delegate before any notification tap is delivered.
         _ = MessageNotifier.shared
+        #if os(iOS)
+        // Listen to the Watch from launch: a Beacon now from the Watch can launch the app in the background.
+        _ = WatchCompanion.shared
+        #endif
         #if os(macOS)
         AppQuitSaver.shared.install()
         #endif
@@ -43,7 +47,10 @@ enum AppInfo {
 }
 
 @MainActor
-private final class AprsModel: ObservableObject {
+final class AprsModel: ObservableObject {
+    /** The one connection, shared by the window and the Watch companion's background beacon. */
+    static let shared = AprsModel()
+
     let core: AppleAprs?
     @Published private(set) var running = false
     @Published private(set) var stations: [StationDetail] = []
@@ -55,7 +62,7 @@ private final class AprsModel: ObservableObject {
     @Published private(set) var telemetry: [String: TelemetryReport] = [:]
     @Published private(set) var bulletins: [AprsBulletin] = []
 
-    init() {
+    private init() {
         do {
             // The screenshot tour keeps its demo chats apart from yours, and starts fresh each run.
             let support = try FileManager.default.url(
