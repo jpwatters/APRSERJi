@@ -1,5 +1,7 @@
 # APRSERJi
 
+**[Get the maintained APRSERJi for iPhone, iPad, and Mac from JP Watters (KC9KKO).](https://github.com/jpwatters/APRSERJi)**
+
 Native APRS station map and two-way messaging for iPhone, iPad, and Mac. Move the map to the area you want to monitor, enter your callsign, and select **Connect**. The feed uses a 100 km filter centered on the map when you connect.
 
 The SwiftUI app uses OpenStreetMap-derived raster tiles and the same pinned Kotlin [aprs-core](https://github.com/kj4dxk/aprs-core) revision as APRSERJ64 on Windows and APRSERJa on Android. The core provides the APRS-IS session, packet decoding, and SQLite chat and outbox logic. See the [cross-platform audit and Apple architecture](docs/architecture.md) for the path to Android feature parity.
@@ -12,14 +14,14 @@ Connections default to receive-only. To send messages, select **Enable sending**
 
 In **Map**, the **Tiles** picker defaults to the maintainer's **pdeffenb** server. Choose **OpenStreetMap** to switch to the public HTTPS tiles. Select **Start GPS** and grant location access to plot your position and breadcrumb trail while the app is open. Toggle **Follow** to pan freely while recording. GPS tracking stays local to the map.
 
-APRSERJi is available as source code. This project does not currently offer an App Store download, a public TestFlight link, or a signed iPhone/iPad installer. You can build and run it directly from Xcode without going through the App Store. The [Apple build workflow](https://github.com/kj4dxk/APRSERJi/actions/workflows/apple.yml) checks compilation for macOS, iOS Simulator, and the generic iOS device target. The device build runs without signing. Physical-device verification still requires a signed install followed by launching the app and confirming that stations appear on the map.
+APRSERJi is available as source code. This project does not currently offer an App Store download, a public TestFlight link, or a signed iPhone/iPad installer. You can build and run it directly from Xcode without going through the App Store. The [Apple build workflow](https://github.com/jpwatters/APRSERJi/actions/workflows/apple.yml) checks compilation for macOS, iOS Simulator, and the generic iOS device target. The device build runs without signing. Physical-device verification still requires a signed install followed by launching the app and confirming that stations appear on the map.
 
 ### Build on a Mac
 
 Use a Mac running macOS Tahoe 26.2 or later with Xcode 26.4, JDK 17, and [XcodeGen](https://github.com/yonaskolb/XcodeGen). With Homebrew, install XcodeGen with `brew install xcodegen`. Open Xcode once to complete its setup and install iOS platform support if prompted. [Xcode system requirements](https://developer.apple.com/xcode/system-requirements/)
 
 ```sh
-git clone --recurse-submodules https://github.com/kj4dxk/APRSERJi.git
+git clone --recurse-submodules https://github.com/jpwatters/APRSERJi.git
 cd APRSERJi
 ./gradlew assembleAprsCoreReleaseXCFramework
 xcodegen generate

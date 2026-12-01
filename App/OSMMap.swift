@@ -19,7 +19,7 @@ private final class OSMTiles: MKTileOverlay {
     override func loadTile(at path: MKTileOverlayPath, result: @escaping (Data?, (any Error)?) -> Void) {
         var request = URLRequest(url: url(forTilePath: path), timeoutInterval: 15)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1"
-        request.setValue("APRSERJi/\(version) (+https://github.com/kj4dxk/APRSERJi)", forHTTPHeaderField: "User-Agent")
+        request.setValue("APRSERJi/\(version) (+https://github.com/jpwatters/APRSERJi)", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, response, error in
             if let error {
                 result(nil, error)
