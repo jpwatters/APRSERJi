@@ -222,7 +222,7 @@ struct OfflineMapsSection: View {
                 let lastZoom = min(18, firstZoom + extraLevels)
                 Stepper("Zoom levels \(firstZoom)–\(lastZoom)",
                         value: $extraLevels, in: 0...6)
-                let bands = MapViewport.region.map {
+                let bands: [TileBand] = MapViewport.region.map {
                     if radiusMiles == 0 { return loader.plan(region: $0, from: firstZoom, to: lastZoom) }
                     return AppleTileCoverage.shared.radius(latitude: $0.center.latitude, longitude: $0.center.longitude,
                                                            miles: Double(radiusMiles), low: Int32(firstZoom), high: Int32(lastZoom))
