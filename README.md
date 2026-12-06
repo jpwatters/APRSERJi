@@ -259,22 +259,22 @@ Use host `127.0.0.1` when the modem runs on the same Mac, or the modem computer'
 Use macOS Tahoe 26.2 or later with Xcode 26.4 or later, JDK 17 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```sh
-git clone --recurse-submodules https://github.com/kj4dxk/APRSERJi.git
+git clone --recurse-submodules https://github.com/jpwatters/APRSERJi.git
 cd APRSERJi
 ./gradlew macosArm64Test assembleAprsCoreReleaseXCFramework
 xcodegen generate
 open APRSERJi.xcodeproj
 ```
 
-Run `xcodegen generate` again after adding files, and the Gradle step after changing Kotlin code. The build reads the shared core directly from the pinned submodule.
+Run `xcodegen generate` again after adding files, and the Gradle step after changing Kotlin code. The build reads the shared core directly from the pinned submodule. To pick up KJ4DXK's changes from kj4dxk/APRSERJi, run `./sync-upstream.sh`, then `./push.sh`.
 
-**Signing.** Select your own Apple development team in Xcode for local device builds. If needed, update the app and Watch bundle identifiers, the Watch companion reference, and the Mac keychain access group together in project.yml.
+**Signing.** `project.yml` signs with team `7Q943H255L` and bundle ID `com.kc9kko.APRSERJi` (Watch: `com.kc9kko.APRSERJi.watchkitapp`), and gives the Mac app a `keychain-access-groups` entitlement so the saved passcode is never re-prompted. To build under your own Apple developer account, change `DEVELOPMENT_TEAM`, the app and Watch `PRODUCT_BUNDLE_IDENTIFIER` values, `WKCompanionAppBundleIdentifier` and the entitlement's bundle ID in `project.yml`, then run `xcodegen generate`.
 
 - **Mac**: select the **APRSERJi-macOS** scheme and **My Mac**, then **Run**. Targets macOS 14 or later.
 - **iPhone or iPad Simulator**: select **APRSERJi-iOS** and a simulator, then **Run**.
 - **Your own iPhone or iPad** (iOS/iPadOS 17 or later): connect it, select it as the run destination, enable **Developer Mode** when prompted (Settings ▸ Privacy & Security), then **Run**. With a free Personal Team the install expires after seven days. [Apple's guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 
-The [GitHub releases page](https://github.com/kj4dxk/APRSERJi/releases) hosts macOS previews. Physical iPhone, iPad and Watch installs require signing in Xcode.
+Signed and notarized Mac releases (a disk image with the app, the tour and these documents) are on [kc9kko/APRSERJi-MacOS](https://github.com/kc9kko/APRSERJi-MacOS/releases). There is no App Store or TestFlight build: iPhone, iPad and Apple Watch installs are built and signed in Xcode.
 
 ## Data sources
 

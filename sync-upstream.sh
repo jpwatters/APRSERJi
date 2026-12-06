@@ -10,7 +10,9 @@
 #   - GitHub Actions builds and tests only: upstream's tag-triggered release job is turned off here, because
 #     ./release.sh posts the signed, notarized disk image itself;
 #   - the app's releases link and update check use jpwatters/APRSERJi's releases (the signed, notarized
-#     builds), not kj4dxk/APRSERJi's.
+#     builds), not kj4dxk/APRSERJi's;
+#   - README.md: the clone address (jpwatters/APRSERJi), how to pick up KJ4DXK's changes, KC9KKO's signing
+#     notes and the releases link (kc9kko/APRSERJi-MacOS).
 #
 # Usage: ./sync-upstream.sh              merge upstream/main, keep the identity, build and test
 #        ./sync-upstream.sh --identity   only put the identity back (after finishing a hand merge)
@@ -42,6 +44,30 @@ try:
     if s != before: open(p, "w").write(s); print("  apple.yml: tag-triggered release job off")
 except FileNotFoundError:
     pass
+# README.md: this fork's clone address, sync, signing and releases.
+import re as _re
+try:
+    p = "README.md"; s = open(p).read(); before = s
+    s = s.replace("git clone --recurse-submodules https://github.com/kj4dxk/APRSERJi.git",
+                  "git clone --recurse-submodules https://github.com/jpwatters/APRSERJi.git")
+    sync = " To pick up KJ4DXK's changes from kj4dxk/APRSERJi, run `./sync-upstream.sh`, then `./push.sh`."
+    s = _re.sub(r"^(Run `xcodegen generate` again after adding files[^\n]*?pinned submodule\.)(?![^\n]*sync-upstream)",
+                lambda m: m.group(1) + sync, s, count=1, flags=_re.M)
+    signing = ("**Signing.** `project.yml` signs with team `7Q943H255L` and bundle ID `com.kc9kko.APRSERJi` "
+               "(Watch: `com.kc9kko.APRSERJi.watchkitapp`), and gives the Mac app a `keychain-access-groups` entitlement "
+               "so the saved passcode is never re-prompted. To build under your own Apple developer account, change "
+               "`DEVELOPMENT_TEAM`, the app and Watch `PRODUCT_BUNDLE_IDENTIFIER` values, `WKCompanionAppBundleIdentifier` "
+               "and the entitlement's bundle ID in `project.yml`, then run `xcodegen generate`.")
+    s = _re.sub(r"^\*\*Signing\.\*\*.*$", lambda m: signing, s, count=1, flags=_re.M)
+    releases = ("Signed and notarized Mac releases (a disk image with the app, the tour and these documents) are on "
+                "[kc9kko/APRSERJi-MacOS](https://github.com/kc9kko/APRSERJi-MacOS/releases). There is no App Store "
+                "or TestFlight build: iPhone, iPad and Apple Watch installs are built and signed in Xcode.")
+    s = _re.sub(r"^(The \[GitHub releases page\]\(https://github\.com/kj4dxk/APRSERJi/releases\)[^\n]*"
+                r"|APRSERJi is available as source code only; there is no App Store or TestFlight build\.)$",
+                lambda m: releases, s, count=1, flags=_re.M)
+    if s != before: open(p, "w").write(s); print("  README.md: clone address, sync, signing and releases")
+except FileNotFoundError:
+    pass
 # Releases link and update check: this fork's releases.
 for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift"):
     try:
@@ -54,10 +80,10 @@ for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift"):
     except FileNotFoundError:
         pass
 PY
-  local files=(project.yml .github/workflows/apple.yml App/APRSERJiApp.swift App/ReleaseView.swift)
+  local files=(project.yml .github/workflows/apple.yml App/APRSERJiApp.swift App/ReleaseView.swift README.md)
   if [ -n "$(git status --porcelain -- $files)" ]; then
     git add -- ${^files}(N)   # only the ones that exist
-    git commit -q -m "Keep KC9KKO's bundle ID, signing team and releases (jpwatters/APRSERJi); GitHub Actions builds only"
+    git commit -q -m "Keep KC9KKO's bundle ID, signing team, releases and README notes; GitHub Actions builds only"
     echo "Committed the identity changes."
   else
     echo "Identity already in place."
