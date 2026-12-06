@@ -211,10 +211,12 @@ struct OfflineMapsSection: View {
                 }
                 Button("Stop", role: .cancel) { loader.cancel() }
             } else if tilePreset.allowsPreload {
-                Stepper("Zoom levels \(MapViewport.zoom)–\(min(18, MapViewport.zoom + extraLevels))",
+                let firstZoom = min(18, MapViewport.zoom)
+                let lastZoom = min(18, firstZoom + extraLevels)
+                Stepper("Zoom levels \(firstZoom)–\(lastZoom)",
                         value: $extraLevels, in: 0...6)
                 let bands = MapViewport.region.map {
-                    loader.plan(region: $0, from: MapViewport.zoom, to: min(18, MapViewport.zoom + extraLevels))
+                    loader.plan(region: $0, from: firstZoom, to: lastZoom)
                 } ?? []
                 let count = bands.reduce(Int64(0)) { $0 + $1.count }
                 Button("Download visible map area (\(count.formatted()) tiles)") {
