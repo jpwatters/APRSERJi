@@ -34,10 +34,12 @@ enum PortableCollections {
     struct Imported {
         let servers: [PortableServerPreset]?
         let objects: [ObjectSetting]?
+        let bulletins: [BulletinSetting]?
         let objectNames: [String: String]
 
         func apply(to defaults: UserDefaults = .standard) {
             if let servers { SavedList.save(servers, PortableServerPreset.key, defaults) }
+            if let bulletins { SavedList.save(bulletins, "scheduledBulletins", defaults) }
             if let objects {
                 SavedList.save(objects, "ownObjects", defaults)
                 defaults.set(objectNames, forKey: PortableCollections.originalObjectNames)
@@ -60,7 +62,23 @@ enum PortableCollections {
         }
         let rows = try tables(root["objects"], field: "objects")
         let objects = rows?.compactMap(readObject)
-        return Imported(servers: servers, objects: objects,
+        let bulletinTable = root["bulletins"]?.table
+        let bulletins = bulletinTable?["entries"]?.array?.compactMap { entry -> BulletinSetting? in
+            guard let value = entry.string else { return nil }
+            let fields = value.split(separator: "|", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
+            guard fields.count == 5, let seconds = Int(fields[2]), (60...86400).contains(seconds),
+                  ["is", "rf", "both", "best"].contains(fields[3]) else { return nil }
+            var item = BulletinSetting()
+            item.slot = fields[0]
+            item.group = fields[1]
+            item.text = fields[4]
+            item.intervalMinutes = seconds / 60
+            item.toInternet = fields[3] != "rf"
+            item.toRadio = fields[3] == "rf" || fields[3] == "both"
+            item.enabled = bulletinTable?["enabled"]?.bool ?? false
+            return item
+        }
+        return Imported(servers: servers, objects: objects, bulletins: bulletins,
                         objectNames: Dictionary(uniqueKeysWithValues: (objects ?? []).map { ($0.id, $0.name) }))
     }
 
@@ -138,6 +156,20 @@ enum PortableCollections {
                 rows.append(row)
             }
             root["objects"] = TOMLArray(rows)
+        }
+        if defaults.data(forKey: "scheduledBulletins") != nil {
+            let bulletins: [BulletinSetting] = SavedList.load("scheduledBulletins", defaults)
+            let table = root["bulletins"]?.table ?? TOMLTable()
+            let enabled = bulletins.contains(where: \.enabled)
+            let entries = bulletins.filter { !enabled || $0.enabled }.prefix(20).compactMap { item -> String? in
+                guard item.toInternet || item.toRadio else { return nil }
+                let route = item.toRadio ? (item.toInternet ? "both" : "rf") : "is"
+                let interval = min(1440, max(1, item.intervalMinutes)) * 60
+                return "\(item.slot)|\(item.group)|\(interval)|\(route)|\(item.text)"
+            }
+            table["enabled"] = enabled
+            table["entries"] = TOMLArray(entries.map { $0 as TOMLValueConvertible })
+            if root["bulletins"] == nil { root["bulletins"] = table }
         }
         return root.convert() + "\n"
     }

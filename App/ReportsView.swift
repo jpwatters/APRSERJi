@@ -458,6 +458,7 @@ private struct ObjectEditor: View {
 struct ScheduledBulletinsSection: View {
     let core: AppleAprs
     @State private var bulletins: [BulletinSetting] = SavedList.load("scheduledBulletins")
+    @AppStorage("scheduledBulletins") private var storedBulletins = Data()
 
     var body: some View {
         Section {
@@ -487,7 +488,11 @@ struct ScheduledBulletinsSection: View {
         } header: { Text("Scheduled bulletins") } footer: {
             Text("Bulletins appear on every station's bulletin board in range: BLN0 to BLN9 for general news, a group (BLN1CLUB) for a club or event.")
         }
-        .onChange(of: bulletins) { _, list in SavedList.save(list, "scheduledBulletins") }
+        .onChange(of: bulletins) { _, list in
+            let saved: [BulletinSetting] = SavedList.load("scheduledBulletins")
+            if list != saved { SavedList.save(list, "scheduledBulletins") }
+        }
+        .onChange(of: storedBulletins) { _, _ in bulletins = SavedList.load("scheduledBulletins") }
     }
 }
 

@@ -163,6 +163,12 @@ enum PortablePortSettings {
             port.transmit = profile != .tnc2 && (entry["transmit"]?.bool ?? true)
             port.beacons = entry["beacon"]?.bool ?? true
             port.path = entry["beacon_path"]?.string ?? port.path
+            port.igateToInternet = entry["rf_to_is"]?.bool ?? false
+            port.igateToRadio = entry["is_to_rf"]?.bool ?? false
+            port.digipeat = entry["digipeater"]?.bool ?? false
+            if let transforms = entry["digi_transforms"]?.array {
+                port.transforms = transforms.compactMap(\.string).joined(separator: "\n")
+            }
             ports.append(port)
         }
         return ports
@@ -181,6 +187,10 @@ enum PortablePortSettings {
                 existing.transmit = port.transmit
                 existing.beacons = port.beacons
                 existing.path = port.path
+                existing.igateToInternet = port.igateToInternet
+                existing.igateToRadio = port.igateToRadio
+                existing.digipeat = port.digipeat
+                existing.transforms = port.transforms
                 saved[index] = existing
             } else if !saved.contains(where: { $0.name == port.name }) {
                 saved.append(port)
@@ -210,10 +220,13 @@ enum PortablePortSettings {
             entry["transmit"] = port.transmit
             entry["beacon"] = port.beacons
             entry["beacon_path"] = port.path
+            entry["rf_to_is"] = port.igateToInternet
+            entry["is_to_rf"] = port.igateToRadio
+            entry["digipeater"] = port.digipeat
+            let transforms = port.transforms.components(separatedBy: .newlines).filter { !$0.isEmpty }
+            entry["digi_transforms"] = TOMLArray(transforms.map { $0 as TOMLValueConvertible })
             if old == nil {
                 entry["enabled"] = port.enabled
-                entry["rf_to_is"] = port.igateToInternet
-                entry["is_to_rf"] = port.igateToRadio
                 result.append(entry)
             }
         }
