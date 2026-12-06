@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.16"
-    CURRENT_PROJECT_VERSION: "20"
+    MARKETING_VERSION: "0.5.17"
+    CURRENT_PROJECT_VERSION: "21"
     # Stable signing with KC9KKO's team keeps Keychain access approved between builds.
     DEVELOPMENT_TEAM: 7Q943H255L
     CODE_SIGN_STYLE: Automatic
