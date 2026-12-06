@@ -76,6 +76,7 @@ struct SetupView: View {
                 WatchAlertSection().id("watchalerts")
                 FCCDatabaseSection().id("fcc")
                 Section {
+                    Link("APRSERJi Releases", destination: AppInfo.releasesURL)
                     Toggle("Metric units", isOn: $metric)
                     Toggle("Notify me of new messages", isOn: $notify)
                         .onChange(of: notify) { _, on in if on { MessageNotifier.shared.requestAuthorization() } }

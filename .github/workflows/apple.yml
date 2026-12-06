@@ -1,5 +1,11 @@
 name: Apple build
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: macos-26
@@ -22,8 +28,48 @@ jobs:
           brew install xcodegen
           xcodegen generate
       - name: Build macOS
-        run: xcodebuild -scheme APRSERJi-macOS -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -scheme APRSERJi-macOS -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build/macos ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
       - name: Build iOS simulator
         run: xcodebuild -scheme APRSERJi-iOS -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
       - name: Build for physical iPhone and iPad
         run: xcodebuild -scheme APRSERJi-iOS -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package macOS preview
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ *MARKETING_VERSION: "\([^"]*\)".*/\1/p' project.yml)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")"
+          mkdir -p build/package
+          ditto "$app" build/package/APRSERJi.app
+          codesign --force --sign - build/package/APRSERJi.app
+          codesign --verify --strict build/package/APRSERJi.app
+          hdiutil create -volname APRSERJi -srcfolder build/package -format UDZO "APRSERJi-${version}-macOS-preview.dmg"
+          shasum -a 256 APRSERJi-*-macOS-preview.dmg > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APRSERJi-macOS-preview
+          path: |
+            APRSERJi-*-macOS-preview.dmg
+            SHA256SUMS.txt
+          if-no-files-found: error
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: APRSERJi-macOS-preview
+      - name: Publish tested preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" APRSERJi-*-macOS-preview.dmg SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "APRSERJi $GITHUB_REF_NAME macOS preview" \
+            --notes "Universal macOS preview with JP Watters' Apple features and the updated shared APRS core. The app is ad hoc signed and has no Apple notarization. The iPhone/iPad and embedded Watch companion targets are compile-checked. Physical-device installation requires your own Apple signing."
