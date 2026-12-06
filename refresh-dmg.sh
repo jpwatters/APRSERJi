@@ -23,7 +23,14 @@ IDENTITY=$(security find-identity -v -p codesigning | grep "Developer ID Applica
 [ -n "$IDENTITY" ] || { echo "No Developer ID Application certificate found"; exit 1; }
 gh release view "v$VERSION" --repo jpwatters/APRSERJi >/dev/null || { echo "No v$VERSION release on jpwatters/APRSERJi"; exit 1; }
 
-# 1. The disk image: the app, an Applications shortcut, the tour and the project document
+# 1. The documents, made again when project.yml is at this version (refreshing an older release keeps the
+#    documents as they are), then the disk image: the app, an Applications shortcut, the tour and the documents
+YMLV=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' project.yml | head -1)
+if [ "$YMLV" = "$VERSION" ]; then
+  ./make-docs.sh || { echo "make-docs.sh failed; nothing was changed. ./make-docs.sh --setup installs what it needs."; exit 1; }
+else
+  echo "project.yml is at $YMLV, not $VERSION: the documents are used as they are."
+fi
 rm -rf "${STAGE:?}"
 mkdir -p "$STAGE"
 ditto "$APP" "$STAGE/APRSERJi.app"

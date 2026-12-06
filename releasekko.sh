@@ -60,6 +60,10 @@ sed -i '' -e "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"$VERSION\"/" \
           -e "s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"$BUILD\"/" project.yml
 echo "Building APRSERJi $VERSION (build $BUILD)"
 
+# The documents for this version: APRSERJi.pdf, and Readme.PDF and architecture.pdf if their Markdown changed
+# (the screenshot tour is made separately with ./tour.sh)
+./make-docs.sh || { echo "make-docs.sh failed; nothing was built or published. ./make-docs.sh --setup installs what it needs."; exit 1; }
+
 # 3. Build, Developer ID-sign and notarize (stops here, with nothing published, if it fails)
 ./release-devid.sh
 cp "$OUT/APRSERJi.dmg" "$OUT/$DMG"
