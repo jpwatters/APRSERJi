@@ -22,8 +22,7 @@ final class TrackLogger {
     func tick(tracks: [String: [TrackPoint]], own: CLLocation?, ownCall: String, defaults d: UserDefaults = .standard) {
         guard d.bool(forKey: "trackLogEnabled") else { return }
         let patterns = WatchList.parse(d.string(forKey: "trackLogCalls") ?? "")
-        let all = d.bool(forKey: "trackLogAll")
-        for (call, points) in tracks where all || WatchList.matches(call, patterns) {
+        for (call, points) in tracks where WatchList.matches(call, patterns) {
             let since = logged[call] ?? 0
             let fresh = points.filter { $0.timeMillis > since }
             guard !fresh.isEmpty else { continue }
@@ -96,7 +95,6 @@ final class TrackLogger {
 struct TrackLogSection: View {
     @AppStorage("trackLogEnabled") private var enabled = false
     @AppStorage("trackLogOwn") private var own = true
-    @AppStorage("trackLogAll") private var all = false
     @AppStorage("trackLogCalls") private var calls = ""
     @AppStorage("trackLogDays") private var days = 30
 
@@ -105,8 +103,7 @@ struct TrackLogSection: View {
             Toggle("Write daily GPX and CSV track logs", isOn: $enabled)
             if enabled {
                 Toggle("My own position", isOn: $own)
-                Toggle("Every station that moves", isOn: $all)
-                if !all { TextField("These stations (e.g. KJ4DXK*, KC9KKO-9)", text: $calls) }
+                TextField("These stations (e.g. KJ4DXK*, KC9KKO-9)", text: $calls)
                 Picker("Keep logs for", selection: $days) {
                     ForEach([7, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
                 }

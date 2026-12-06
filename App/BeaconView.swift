@@ -99,7 +99,7 @@ enum BeaconSync {
             if let c = fixedCoordinate(d) {
                 core.updateBeaconPosition(latitude: c.latitude, longitude: c.longitude, accuracyMeters: 0,
                                           timeMillis: nowMillis, speedKnots: -1, courseDegrees: -1,
-                                          altitudeMeters: .nan, moving: false)
+                                          altitudeMeters: Double(d.string(forKey: "fixedAltitudeMeters") ?? "") ?? .nan, moving: false)
             } else {
                 core.clearBeaconPosition()
             }
@@ -138,6 +138,7 @@ struct BeaconSections: View {
     @AppStorage("beaconComment") private var comment = "APRSERJi"
     @AppStorage("beaconLatitude") private var latitude = ""
     @AppStorage("beaconLongitude") private var longitude = ""
+    @AppStorage("fixedAltitudeMeters") private var fixedAltitudeMeters = ""
     @AppStorage("smartSlowMph") private var smartSlowMph = 5.0
     @AppStorage("smartFastMph") private var smartFastMph = 60.0
     @AppStorage("smartSlowSeconds") private var smartSlowSeconds = 1800
@@ -161,7 +162,10 @@ struct BeaconSections: View {
 
     var body: some View {
         Section {
-            Toggle("Beacon my position", isOn: $enabled)
+            Toggle("Beacon my position", isOn: Binding(get: { enabled }, set: { value in
+                UserDefaults.standard.removeObject(forKey: PortableSettings.importedBeaconKey)
+                enabled = value
+            }))
             LabeledContent("Status") {
                 Text(statusText).foregroundStyle(statusColor).multilineTextAlignment(.trailing)
             }
@@ -200,6 +204,7 @@ struct BeaconSections: View {
             } else {
                 TextField("Latitude (e.g. 41.3576)", text: $latitude)
                 TextField("Longitude (e.g. -88.4212)", text: $longitude)
+                TextField("Altitude in meters (optional)", text: $fixedAltitudeMeters)
                 HStack {
                     Button("Use map center") { setFixed(mapCenter) }
                     if let fix = gps.latest {

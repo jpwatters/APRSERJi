@@ -6,6 +6,8 @@ struct ChatView: View {
     let core: AppleAprs
     let account: String
     let revision: Int64
+    let onAnnouncements: () -> Void
+    let onHotg: () -> Void
     let transportError: String?
     @Binding var recipient: String
     var myPosition: CLLocationCoordinate2D? = nil
@@ -55,6 +57,11 @@ struct ChatView: View {
                 }
             }
 
+            Menu("Groups") {
+                Button("APRS Thursday (HOTG)", action: onHotg)
+                Button("ANSRVR commands", action: onAnnouncements)
+            }
+
             List(rows, id: \.id) { row in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.outgoing ? "You" : row.peer).font(.caption.bold())
@@ -86,8 +93,12 @@ struct ChatView: View {
                     .help("Share my position")
                 }
             }
-            Text(draft.count > 67 ? "\(draft.count)/300 · sent in \((draft.count + 60) / 61) numbered parts" : "\(draft.count)/67")
-                .font(.caption2).foregroundStyle(draft.count > 300 ? .red : .secondary)
+            let bytes = draft.utf8.count
+            let valid = draft.isEmpty || AprsMessages.shared.validLongText(text: draft)
+            Text(bytes > 67 && valid
+                 ? "\(bytes) bytes · \(AprsMessages.shared.split(text: draft).count) numbered parts"
+                 : "\(bytes) of 67 bytes per packet")
+                .font(.caption2).foregroundStyle(valid ? Color.secondary : Color.red)
             if let message = problem ?? transportError {
                 Text(message).font(.caption).foregroundStyle(.red)
             }

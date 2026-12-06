@@ -1,3 +1,4 @@
+import AprsCore
 import Foundation
 import MapKit
 import SwiftUI
@@ -90,23 +91,7 @@ enum TileCache {
         Int64(UserDefaults.standard.object(forKey: "tileBudgetMB") as? Int ?? 1024) * 1_048_576
     }
 
-    /** Slippy-map tile numbers covering a region at one zoom level. */
-    static func tiles(in region: MKCoordinateRegion, zoom z: Int) -> [(x: Int, y: Int)] {
-        let n = Double(1 << z)
-        func x(_ lon: Double) -> Int { Int(floor((lon + 180) / 360 * n)) }
-        func y(_ lat: Double) -> Int {
-            let r = max(-85.0511, min(85.0511, lat)) * .pi / 180
-            return Int(floor((1 - log(tan(r) + 1 / cos(r)) / .pi) / 2 * n))
-        }
-        let west = region.center.longitude - region.span.longitudeDelta / 2
-        let east = region.center.longitude + region.span.longitudeDelta / 2
-        let north = region.center.latitude + region.span.latitudeDelta / 2
-        let south = region.center.latitude - region.span.latitudeDelta / 2
-        let maxIndex = Int(n) - 1
-        let xs = max(0, x(west))...min(maxIndex, x(east))
-        let ys = max(0, y(north))...min(maxIndex, y(south))
-        return xs.flatMap { tx in ys.map { (tx, $0) } }
-    }
+
 }
 
 extension TilePreset {
@@ -131,13 +116,33 @@ final class TilePreloader: ObservableObject {
     @Published var usage = TileCache.usage()
     private var job: Task<Void, Never>?
 
-    func plan(_ preset: TilePreset, region: MKCoordinateRegion, from: Int, to: Int) -> [(z: Int, x: Int, y: Int)] {
-        (from...max(from, to)).flatMap { z in TileCache.tiles(in: region, zoom: z).map { (z, $0.x, $0.y) } }
+    func plan(region: MKCoordinateRegion, from: Int, to: Int) -> [TileBand] {
+        let coordinates = [region.center.latitude, region.center.longitude,
+                           region.span.latitudeDelta, region.span.longitudeDelta]
+        guard coordinates.allSatisfy({ $0.isFinite }), (0...18).contains(from), (from...18).contains(to) else { return [] }
+
+        let latitudeSpan = min(180, max(0, region.span.latitudeDelta)) / 2
+        let longitudeSpan = min(360, max(0, region.span.longitudeDelta)) / 2
+        func latitude(_ value: Double) -> Double { min(85.05113, max(-85.05113, value)) }
+        func longitude(_ value: Double) -> Double {
+            let wrapped = value.truncatingRemainder(dividingBy: 360)
+            if wrapped > 180 { return wrapped - 360 }
+            if wrapped < -180 { return wrapped + 360 }
+            return wrapped
+        }
+        return TilePlan.shared.bands(
+            south: latitude(region.center.latitude - latitudeSpan),
+            west: longitudeSpan == 180 ? -180 : longitude(region.center.longitude - longitudeSpan),
+            north: latitude(region.center.latitude + latitudeSpan),
+            east: longitudeSpan == 180 ? 180 : longitude(region.center.longitude + longitudeSpan),
+            minZoom: Int32(from), maxZoom: Int32(to))
     }
 
-    func start(_ preset: TilePreset, tiles: [(z: Int, x: Int, y: Int)]) {
-        guard !busy, preset.allowsPreload else { return }
-        let work = Array(tiles.prefix(Self.maximumTiles))
+    func start(_ preset: TilePreset, bands: [TileBand], center: CLLocationCoordinate2D) {
+        let count = bands.reduce(Int64(0)) { $0 + $1.count }
+        guard !busy, preset.allowsPreload, count > 0, count <= Int64(Self.maximumTiles) else { return }
+        let work = AppleTileCoverage.shared.centerOut(bands: bands, latitude: center.latitude, longitude: center.longitude)
+            .map { (z: Int($0.z), x: Int($0.x), y: Int($0.y)) }
         busy = true
         done = 0
         failed = 0
@@ -194,6 +199,7 @@ struct OfflineMapsSection: View {
     @ObservedObject private var loader = TilePreloader.shared
     @AppStorage("tilePreset") private var tilePreset: TilePreset = .project
     @State private var extraLevels = 3
+    @State private var radiusMiles = 0
     @AppStorage("tileBudgetMB") private var budget = 1024
 
     var body: some View {
@@ -206,19 +212,27 @@ struct OfflineMapsSection: View {
                 }
                 Button("Stop", role: .cancel) { loader.cancel() }
             } else if tilePreset.allowsPreload {
-                Stepper("Zoom levels \(MapViewport.zoom)–\(min(18, MapViewport.zoom + extraLevels))",
-                        value: $extraLevels, in: 0...6)
-                let count = MapViewport.region.map {
-                    loader.plan(tilePreset, region: $0, from: MapViewport.zoom, to: min(18, MapViewport.zoom + extraLevels)).count
-                } ?? 0
-                Button("Download visible map area (\(count.formatted()) tiles)") {
-                    if let region = MapViewport.region {
-                        loader.start(tilePreset, tiles: loader.plan(tilePreset, region: region, from: MapViewport.zoom,
-                                                                     to: min(18, MapViewport.zoom + extraLevels)))
+                Picker("Coverage", selection: $radiusMiles) {
+                    Text("Visible map").tag(0)
+                    ForEach([5, 10, 25, 50, 100], id: \.self) { miles in
+                        Text("\(miles) mi from map center").tag(miles)
                     }
                 }
-                .disabled(count == 0 || count > TilePreloader.maximumTiles)
-                if count > TilePreloader.maximumTiles {
+                let firstZoom = min(18, MapViewport.zoom)
+                let lastZoom = min(18, firstZoom + extraLevels)
+                Stepper("Zoom levels \(firstZoom)–\(lastZoom)",
+                        value: $extraLevels, in: 0...6)
+                let bands: [TileBand] = MapViewport.region.map {
+                    if radiusMiles == 0 { return loader.plan(region: $0, from: firstZoom, to: lastZoom) }
+                    return AppleTileCoverage.shared.radius(latitude: $0.center.latitude, longitude: $0.center.longitude,
+                                                           miles: Double(radiusMiles), low: Int32(firstZoom), high: Int32(lastZoom))
+                } ?? []
+                let count = bands.reduce(Int64(0)) { $0 + $1.count }
+                Button("Download map area (\(count.formatted()) tiles)") {
+                    if let region = MapViewport.region { loader.start(tilePreset, bands: bands, center: region.center) }
+                }
+                .disabled(count == 0 || count > Int64(TilePreloader.maximumTiles))
+                if count > Int64(TilePreloader.maximumTiles) {
                     Text("That is more than \(TilePreloader.maximumTiles.formatted()) tiles. Zoom the map in or choose fewer levels.")
                         .font(.caption).foregroundStyle(.orange)
                 }
@@ -245,5 +259,21 @@ struct OfflineMapsSection: View {
                  : "Every tile the map shows is kept for offline use. The OpenStreetMap tile policy forbids bulk downloads, so switch the map's tiles to pdeffenb to download an area ahead of time.")
         }
         .onAppear { loader.usage = TileCache.usage() }
+    }
+}
+
+struct OfflineMapsView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form { OfflineMapsSection() }
+                .formStyle(.grouped)
+                .navigationTitle("Offline maps")
+                .toolbar { Button("Done") { dismiss() } }
+        }
+        #if os(macOS)
+        .frame(minWidth: 400, minHeight: 300)
+        #endif
     }
 }

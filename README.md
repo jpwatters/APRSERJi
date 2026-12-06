@@ -4,7 +4,7 @@
 
 Native APRS station map, two-way messaging and beaconing for iPhone, iPad and Mac.
 
-This is KC9KKO's fork of [KJ4DXK's APRSERJi](https://github.com/kj4dxk/APRSERJi). It adds a station list, weather and object display, beaconing with GeniusBeaconing and SmartBeaconing, radio ports (network TNCs on every device; serial, Bluetooth Classic and Bluetooth LE TNCs on the Mac) with an IGate and digipeater, routed two-way messaging, objects and scheduled bulletins, telemetry, a weather station with Tempest and CWOP support, satellite tracking, map layers, offline maps, WHO-IS callsign lookups, multi-area receive ranges and Keychain passcode storage — including the features of KJ4DXK's Windows [APRSERJ64](https://github.com/kj4dxk/APRSERJ64). Many of these follow KJ4ERJ's [APRSISCE/32](https://aprsisce.wikidot.com/start). The SwiftUI app runs on the same pinned Kotlin [aprs-core](https://github.com/kj4dxk/aprs-core) engine as APRSERJ64 on Windows and APRSERJa on Android, which provides the APRS-IS session, packet decoding, beacon policy, KISS/AGWPE codecs, and SQLite chat and outbox logic. See the [cross-platform audit and Apple architecture](docs/architecture.md), and [docs/APRSERJi.pdf](docs/APRSERJi.pdf) for the full change summary and source listings.
+This edition integrates [JP Watters' (KC9KKO) APRSERJi fork](https://github.com/jpwatters/APRSERJi). It includes a station list, weather and object display, beaconing with GeniusBeaconing and SmartBeaconing, radio ports (network TNCs on every device; serial, Bluetooth Classic and Bluetooth LE TNCs on the Mac) with an IGate and digipeater, routed two-way messaging, objects and scheduled bulletins, telemetry, a weather station with Tempest and CWOP support, satellite tracking, map layers, offline maps, WHO-IS callsign lookups, multi-area receive ranges and Keychain passcode storage — including the features of KJ4DXK's Windows [APRSERJ64](https://github.com/kj4dxk/APRSERJ64). Many of these follow KJ4ERJ's [APRSISCE/32](https://aprsisce.wikidot.com/start). The SwiftUI app runs on the same pinned Kotlin [aprs-core](https://github.com/kj4dxk/aprs-core) engine as APRSERJ64 on Windows and APRSERJa on Android, which provides the APRS-IS session, packet decoding, beacon policy, KISS/AGWPE codecs, and SQLite chat and outbox logic. See the [cross-platform audit and Apple architecture](docs/architecture.md), and [docs/APRSERJi.pdf](docs/APRSERJi.pdf) for the full change summary and source listings.
 
 [Windows · APRSERJ64](https://github.com/kj4dxk/APRSERJ64) · [Android · APRSERJa](https://github.com/kj4dxk/APRSERJa)
 
@@ -244,27 +244,37 @@ Looks up a station's license holder, class and expiration via callook.info, then
 
 Use host `127.0.0.1` when the modem runs on the same Mac, or the modem computer's address from an iPhone or iPad (iOS asks for local network access). Dire Wolf advertises itself on the network, so **Find network KISS TNCs** fills in its address. Transmitting on RF, digipeating and gating require a licensed operator.
 
+## APRSERJ64 features on Apple
+
+- **Setup** can find sections by name or feature. Open the map tools menu for offline maps, update checks and About. About links can be visited, copied or shared.
+- **Messages → Groups** opens HOTG or the ANSRVR commands. Joining is explicit and uses the existing message outbox.
+- **Offline maps** can download the visible area or a radius around map center. Downloads start near the center at each zoom level and respect provider limits.
+- **Setup → APRS-IS and history** offers an optional receive-only regional feed, plus restoration of recent archived positions. Archived positions age out by reception time.
+- **Connection settings** can load the callsign, APRS-IS endpoint and fixed coordinates from an APRSIS32 station XML file. Review the settings before connecting. **Imported layers** accepts local APRS .pos files.
+- The AEA PK-88 profile uses the Windows KISS startup sequence. Verify this profile on your hardware before air use.
+- **Setup → Portable settings** exchanges `settings.toml` with APRSERJ64 while keeping Apple’s native preferences and Keychain. See [Moving settings between Apple and Windows](docs/settings-interchange.md).
+
 ## Build on a Mac
 
 Use macOS Tahoe 26.2 or later with Xcode 26.4 or later, JDK 17 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```sh
-git clone --recurse-submodules https://github.com/jpwatters/APRSERJi.git
+git clone --recurse-submodules https://github.com/kj4dxk/APRSERJi.git
 cd APRSERJi
 ./gradlew macosArm64Test assembleAprsCoreReleaseXCFramework
 xcodegen generate
 open APRSERJi.xcodeproj
 ```
 
-Run `xcodegen generate` again after adding files, and the Gradle step after changing Kotlin code. The build reads the shared core directly from the pinned submodule. To pick up KJ4DXK's changes: `git remote add upstream https://github.com/kj4dxk/APRSERJi.git`, then `git fetch upstream && git merge upstream/main && git submodule update --init --recursive`.
+Run `xcodegen generate` again after adding files, and the Gradle step after changing Kotlin code. The build reads the shared core directly from the pinned submodule.
 
-**Signing.** `project.yml` signs with team `7Q943H255L` and bundle ID `com.kc9kko.APRSERJi`, and gives the Mac app a `keychain-access-groups` entitlement so the saved passcode is never re-prompted. To build under your own Apple developer account, change `DEVELOPMENT_TEAM` and both `PRODUCT_BUNDLE_IDENTIFIER` values (and the entitlement's bundle ID) in `project.yml`, then run `xcodegen generate`.
+**Signing.** Select your own Apple development team in Xcode for local device builds. If needed, update the app and Watch bundle identifiers, the Watch companion reference, and the Mac keychain access group together in project.yml.
 
 - **Mac**: select the **APRSERJi-macOS** scheme and **My Mac**, then **Run**. Targets macOS 14 or later.
 - **iPhone or iPad Simulator**: select **APRSERJi-iOS** and a simulator, then **Run**.
 - **Your own iPhone or iPad** (iOS/iPadOS 17 or later): connect it, select it as the run destination, enable **Developer Mode** when prompted (Settings ▸ Privacy & Security), then **Run**. With a free Personal Team the install expires after seven days. [Apple's guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 
-APRSERJi is available as source code only; there is no App Store or TestFlight build.
+The [GitHub releases page](https://github.com/kj4dxk/APRSERJi/releases) hosts macOS previews. Physical iPhone, iPad and Watch installs require signing in Xcode.
 
 ## Data sources
 

@@ -7,11 +7,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.13"
-    CURRENT_PROJECT_VERSION: "17"
-    # Stable signing with KC9KKO's team keeps Keychain access approved between builds.
-    DEVELOPMENT_TEAM: 7Q943H255L
+    MARKETING_VERSION: "0.5.16"
+    CURRENT_PROJECT_VERSION: "20"
     CODE_SIGN_STYLE: Automatic
+packages:
+  TOMLKit:
+    url: https://github.com/LebJe/TOMLKit.git
+    exactVersion: 0.6.0
 targets:
   APRSERJi-iOS:
     type: application
@@ -36,6 +38,7 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
     sources: [App, WatchShared]
     dependencies:
+      - package: TOMLKit
       - sdk: libsqlite3.tbd
       - framework: build/XCFrameworks/release/AprsCore.xcframework
         embed: false
@@ -47,7 +50,7 @@ targets:
           subpath: $(CONTENTS_FOLDER_PATH)/Watch
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kc9kko.APRSERJi
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: APRSERJi
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
@@ -75,15 +78,16 @@ targets:
         com.apple.security.personal-information.location: true
         # Gives the app its own data-protection keychain group, so the passcode needs no approval prompt.
         keychain-access-groups:
-          - $(AppIdentifierPrefix)com.kc9kko.APRSERJi
+          - $(AppIdentifierPrefix)org.aprserji.app
     sources: [App]
     dependencies:
+      - package: TOMLKit
       - sdk: libsqlite3.tbd
       - framework: build/XCFrameworks/release/AprsCore.xcframework
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kc9kko.APRSERJi
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: APRSERJi
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
@@ -97,20 +101,37 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDisplayName: APRSERJi
         WKApplication: true
-        WKCompanionAppBundleIdentifier: com.kc9kko.APRSERJi
+        WKCompanionAppBundleIdentifier: org.aprserji.app
         WKRunsIndependentlyOfCompanionApp: false
         NSLocationWhenInUseUsageDescription: APRSERJi uses your Watch's location for Beacon now, so the iPhone can send your position even when it has no recent fix.
     sources: [Watch, WatchShared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kc9kko.APRSERJi.watchkitapp
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app.watchkitapp
         PRODUCT_NAME: APRSERJi-Watch
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_CFBundleDisplayName: APRSERJi
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "4"
+  PortableSettingsTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [App/PortableSettings.swift, Tests]
+    dependencies:
+      - package: TOMLKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.portable-settings-tests
 schemes:
+  PortableSettingsTests:
+    build:
+      targets:
+        PortableSettingsTests: [test]
+    test:
+      targets:
+        - PortableSettingsTests
   APRSERJi-iOS:
     build:
       targets:

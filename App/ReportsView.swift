@@ -129,7 +129,13 @@ enum ReportsSync {
         return Array(parts.prefix(count))
     }
 
-    static func apply(core: AppleAprs, defaults d: UserDefaults = .standard) {
+    static func apply(core: AppleAprs, account: String, internetRunning: Bool, defaults d: UserDefaults = .standard) {
+        let feedEnabled = internetRunning && d.bool(forKey: "regionalFeedEnabled")
+        let feedEndpoint = d.string(forKey: "regionalFeedEndpoint") ?? ""
+        let feedFilter = d.string(forKey: "regionalFeedFilter") ?? ""
+        if changed("regionalFeed", "\(feedEnabled)|\(account)|\(feedEndpoint)|\(feedFilter)") {
+            core.configureRegionalFeed(enabled: feedEnabled, callsign: account, endpoint: feedEndpoint, filter: feedFilter)
+        }
         let objects: [ObjectSetting] = SavedList.load("ownObjects", d)
         if let data = d.data(forKey: "ownObjects"), changed("objects", data.base64EncodedString()) {
             _ = core.setEntities(list: objects.map { $0.entity() })

@@ -1,6 +1,7 @@
 import AprsCore
 import MapKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main
 @MainActor
@@ -28,6 +29,9 @@ struct APRSERJiApp: App {
         }
         #if os(macOS)
         .commands {
+            CommandGroup(after: .help) {
+                Link("APRSERJi Releases", destination: AppInfo.releasesURL)
+            }
             CommandGroup(after: .windowSize) {
                 Button("Reset Window Size") { MainWindow.resetSize() }
                     .keyboardShortcut("0", modifiers: [.command, .option])
@@ -39,6 +43,7 @@ struct APRSERJiApp: App {
 
 /** The app's name and version, as shown in the title bar: "APRSERJi 0.5.5". */
 enum AppInfo {
+    static let releasesURL = URL(string: "https://github.com/kj4dxk/APRSERJi/releases")!
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     static let title = version.isEmpty ? "APRSERJi" : "APRSERJi \(version)"
     static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
@@ -51,7 +56,7 @@ final class AprsModel: ObservableObject {
     /** The one connection, shared by the window and the Watch companion's background beacon. */
     static let shared = AprsModel()
 
-    let core: AppleAprs?
+    @Published private(set) var core: AppleAprs?
     @Published private(set) var running = false
     @Published private(set) var stations: [StationDetail] = []
     @Published private(set) var status = "Disconnected"
@@ -62,7 +67,10 @@ final class AprsModel: ObservableObject {
     @Published private(set) var telemetry: [String: TelemetryReport] = [:]
     @Published private(set) var bulletins: [AprsBulletin] = []
 
-    private init() {
+    private init() { retryStartup() }
+
+    func retryStartup() {
+        guard core == nil else { return }
         do {
             // The screenshot tour keeps its demo chats apart from yours, and starts fresh each run.
             let support = try FileManager.default.url(
@@ -192,6 +200,10 @@ private struct StationMap: View {
     @State private var center = StationMap.savedCenter()
     @State private var focus: MapFocus?
     @State private var stationPath: [String] = []
+    @AppStorage("stationDisplayClearedAtMillis") private var stationDisplayClearedAtMillis = 0.0
+    @AppStorage("restoreStationMinutes") private var restoreStationMinutes = 60
+    @State private var restoredStations: [StationDetail] = []
+    @State private var displayClock = Date()
     @State private var showMapControls = false
     @State private var calloutPoint: CGPoint?
     @State private var whoIsCallsign: String?
@@ -204,7 +216,11 @@ private struct StationMap: View {
     @AppStorage("ringCount") private var ringCount = 4
     @AppStorage("nwsEnabled") private var nwsEnabled = true
     /** Set at launch when a verified passcode is saved; the app connects on its own at this time. */
+    @AppStorage("aprsISDeliberatelyDisconnected") private var deliberatelyDisconnected = false
     @State private var autoConnectAt: Date?
+    @State private var releasePage: ReleasePage?
+    @State private var importingLegacyStation = false
+    @State private var legacyImportStatus: String?
     /** Seconds left when the countdown was paused; nil while it runs or when there is none. */
     @State private var autoConnectPaused: TimeInterval?
     @State private var autoConnectChecked = false
@@ -253,8 +269,10 @@ private struct StationMap: View {
     @State private var goToText = ""
     @State private var goToProblem = false
     @State private var showMultiTrack = false
+    @State private var showOfflineMaps = false
     @State private var toolPath: [ToolPage] = []
     @State private var tick = 0
+    @State private var announcementSelection = ""
     @State private var unread = 0
     @AppStorage("notifyMessages") private var notify = true
     @ObservedObject private var notifier = MessageNotifier.shared
@@ -268,7 +286,7 @@ private struct StationMap: View {
                     stationMap
                         .tabItem { Label("Map", systemImage: "map") }
                         .tag(0)
-                    StationListView(stations: model.stations, origin: origin.coordinate, originLabel: origin.label,
+                    StationListView(stations: displayedStations, origin: origin.coordinate, originLabel: origin.label,
                                     connected: model.running,
                                     onMessage: { openChat(with: $0) },
                                     onShowOnMap: { station in
@@ -282,16 +300,19 @@ private struct StationMap: View {
                         .tabItem { Label("Stations", systemImage: "list.bullet") }
                         .tag(2)
                     ChatView(core: core, account: normalizedCallsign(callsign), revision: model.revision,
+                             onAnnouncements: { announcementSelection = ""; tab = 4 },
+                             onHotg: { announcementSelection = "HOTG"; tab = 4 },
                              transportError: model.chatError, recipient: $recipient, myPosition: gps.latest?.coordinate)
                         .tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }
                         .badge(unread)
                         .tag(1)
                     BulletinsView(core: core, account: normalizedCallsign(callsign), bulletins: model.bulletins,
-                                  revision: model.revision, warnings: warnings)
+                                  revision: model.revision, warnings: warnings, selectedGroup: $announcementSelection)
                         .tabItem { Label("Bulletins", systemImage: "megaphone") }
                         .badge(warnings.atLocation.count)
                         .tag(4)
-                    SetupView(core: core, mapCenter: center, gps: gps)
+                    SetupView(core: core, mapCenter: center, gps: gps, releasePage: $releasePage,
+                              disconnected: !model.running, onPortableImport: applyPortableSettings)
                         .tabItem { Label("Setup", systemImage: "gearshape") }
                         .tag(3)
                     ToolsView(core: core, stations: model.stations, origin: origin.coordinate, originLabel: origin.label,
@@ -312,6 +333,16 @@ private struct StationMap: View {
             }
             .onAppear {
                 if notify && !Tour.enabled { MessageNotifier.shared.requestAuthorization() }
+            }
+            .task(id: restoreStationMinutes) {
+                let cached = (try? await core.recentArchivedStations(minutes: Int32(restoreStationMinutes))) ?? []
+                if !Task.isCancelled { restoredStations = cached }
+            }
+            .sheet(isPresented: $showOfflineMaps) {
+                OfflineMapsView()
+            }
+            .sheet(item: $releasePage) { page in
+                ReleaseView(page: page)
             }
             .sheet(isPresented: $showMultiTrack) {
                 MultiTrackView(stations: model.stations, tracks: model.tracks, preset: tilePreset)
@@ -363,7 +394,8 @@ private struct StationMap: View {
                                         valid: here != nil)
                     BeaconSync.apply(core: core, gps: gps)
                     PortStore.apply(core: core)
-                    ReportsSync.apply(core: core)
+                    if tick % 30 == 0 { displayClock = Date() }
+                    ReportsSync.apply(core: core, account: normalizedCallsign(callsign), internetRunning: model.running)
                     WeatherStation.shared.tick(core: core)
                     AnsrvrKeepalive.tick(core: core, account: station)
                     WatchAlerts.shared.tick(stations: model.stations, origin: origin.coordinate)
@@ -383,8 +415,8 @@ private struct StationMap: View {
                     model.updateCoverage(coverageAreas, watch: watchCalls)
                     if let due = autoConnectAt, Date() >= due {
                         autoConnectAt = nil
-                        if !model.running {
-                            enableSending = true
+                        if !model.running, !deliberatelyDisconnected {
+
                             connect()
                         }
                     }
@@ -417,14 +449,45 @@ private struct StationMap: View {
                 if phase == .active { startBeaconGPSIfNeeded() }
                 if phase == .active && tab == 1 { clearUnread() }
             }
+            .fileImporter(isPresented: $importingLegacyStation, allowedContentTypes: [.xml]) { result in
+                guard !model.running else { return }
+                do {
+                    let profile = try LegacyStationProfile.read(result.get())
+                    cancelAutoConnect()
+                    deliberatelyDisconnected = true
+                    callsign = profile.callsign
+                    enableSending = !profile.passcode.isEmpty
+                    passcode = profile.passcode
+                    if let endpoint = profile.endpoint {
+                        server = endpoint.host
+                        port = String(endpoint.port)
+                    }
+                    if let location = profile.coordinates {
+                        UserDefaults.standard.set(String(location.latitude), forKey: "beaconLatitude")
+                        UserDefaults.standard.set(String(location.longitude), forKey: "beaconLongitude")
+                        UserDefaults.standard.set(location.altitude.map { String($0) } ?? "", forKey: "fixedAltitudeMeters")
+                        followGPS = false
+                        center = CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
+                        focus = MapFocus(callsign: "", coordinate: center)
+                    }
+                    legacyImportStatus = "Station settings loaded. Review them before connecting."
+                } catch {
+                    legacyImportStatus = error.localizedDescription
+                }
+            }
             .alert("Check connection settings", isPresented: $validationError) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Enter a valid callsign, server and TCP port. For two-way messaging, enter your APRS-IS passcode.")
             }
         } else {
-            ContentUnavailableView("Chat storage unavailable", systemImage: "externaldrive.badge.exclamationmark",
-                                   description: Text("APRSERJi could not open its local chat database."))
+            ContentUnavailableView {
+                Label("Chat storage unavailable", systemImage: "externaldrive.badge.exclamationmark")
+            } description: {
+                Text("APRSERJi could not open its local chat database.")
+            } actions: {
+                Button("Retry") { model.retryStartup() }
+            }
         }
     }
 
@@ -469,7 +532,12 @@ private struct StationMap: View {
             HStack {
                 Button(model.running ? "Disconnect" : "Connect") {
                     cancelAutoConnect()
-                    if model.running { model.disconnect() } else { connect() }
+                    if model.running {
+                        deliberatelyDisconnected = true
+                        model.disconnect()
+                    } else {
+                        connect()
+                    }
                 }
                 Text(model.status).accessibilityIdentifier("connectionStatus")
                 if model.running {
@@ -479,6 +547,11 @@ private struct StationMap: View {
                 if !enableSending && !model.running {
                     Text("Receive only").foregroundStyle(.secondary)
                 }
+            }
+            Button("Import APRSIS32 station profile…") { importingLegacyStation = true }
+                .disabled(model.running)
+            if let legacyImportStatus {
+                Text(legacyImportStatus).font(.caption).foregroundStyle(.secondary)
             }
             autoConnectNotice
             if let reply = model.loginReply {
@@ -546,7 +619,7 @@ private struct StationMap: View {
      */
     @ViewBuilder private var stationBubble: some View {
         if let point = calloutPoint, let callsign = selectedStation,
-           let station = model.stations.first(where: { $0.callsign == callsign }) {
+           let station = displayedStations.first(where: { $0.callsign == callsign }) {
             GeometryReader { geo in
                 let half: CGFloat = 145
                 let x = min(max(point.x, half + 8), max(half + 8, geo.size.width - half - 8))
@@ -596,6 +669,10 @@ private struct StationMap: View {
                 }
                 Menu {
                     Button("Go to place, grid or callsign…") { showGoTo = true }
+                    Button("Offline maps") { showOfflineMaps = true }
+                    Divider()
+                    Button("Check for updates") { releasePage = .updates }
+                    Button("About APRSERJi") { releasePage = .about }
                     Divider()
                     Button("Measure: set A at map center") { extras.measureA = center; extras.measureB = nil }
                     if extras.measureA != nil {
@@ -604,6 +681,12 @@ private struct StationMap: View {
                     }
                     Divider()
                     Button("MultiTrack…") { showMultiTrack = true }
+                    Button("Clear received stations and objects") {
+                        stationDisplayClearedAtMillis = Date().timeIntervalSince1970 * 1000
+                        selectedStation = nil
+                        stationPath = []
+                    }
+                    .help("Hide older reports from the map and station list while retaining their history.")
                     Toggle("Weather radar", isOn: Binding(get: { radarOpacity > 0 }, set: { radarOpacity = $0 ? 0.5 : 0 }))
                 } label: {
                     Image(systemName: "location.magnifyingglass")
@@ -739,11 +822,20 @@ private struct StationMap: View {
                    hideInfrastructure: viewHideInfrastructure, watched: watchCalls, only: viewOnly)
     }
 
+    private var displayedStations: [StationDetail] {
+        let live = Set(model.stations.map(\.callsign))
+        let cutoff = displayClock.addingTimeInterval(-Double(restoreStationMinutes) * 60)
+        let cached = restoreStationMinutes > 0
+            ? restoredStations.filter { !live.contains($0.callsign) && $0.heardAt >= cutoff }
+            : []
+        return (model.stations + cached).filter { Double($0.heardAtMillis) > stationDisplayClearedAtMillis }
+    }
+
     private var mapStations: [StationDetail] {
         let filter = viewFilter
         let here = origin.coordinate
         let now = Date()
-        return model.stations.filter { filter.includes($0, origin: here, now: now) }
+        return displayedStations.filter { filter.includes($0, origin: here, now: now) }
     }
 
     /** Distances in the station list are measured from your GPS fix, else the map center. */
@@ -965,11 +1057,13 @@ private struct StationMap: View {
 
     /** Once per launch: with a valid callsign and a server-verified passcode saved, connect in 15 seconds. */
     private func scheduleAutoConnect() {
-        guard !autoConnectChecked, !Tour.enabled else { return }
+        guard !autoConnectChecked, !Tour.enabled, !deliberatelyDisconnected else { return }
         autoConnectChecked = true
         let account = normalizedCallsign(callsign)
         guard !model.running, AprsProtocol.shared.validCallsign(value: account),
-              PasscodeKeychain.load(for: account) != nil else { return }
+              PasscodeKeychain.load(for: account) != nil ||
+              (!enableSending && UserDefaults.standard.object(forKey: "aprsISDeliberatelyDisconnected") != nil)
+              else { return }
         autoConnectAt = Date().addingTimeInterval(15)
     }
 
@@ -994,7 +1088,7 @@ private struct StationMap: View {
                     .help(autoConnectPaused == nil ? "Pause the countdown" : "Resume the countdown")
                     Button("Connect now") {
                         cancelAutoConnect()
-                        enableSending = true
+
                         connect()
                     }
                     Button("Cancel") { cancelAutoConnect() }
@@ -1030,6 +1124,21 @@ private struct StationMap: View {
         if defaults.bool(forKey: "beaconEnabled"), source == .gps, !gps.tracking { gps.start() }
     }
 
+    private func applyPortableSettings(_ imported: PortableSettings.Import) {
+        guard !model.running else { return }
+        cancelAutoConnect()
+        imported.apply(to: .standard)
+        passcode = imported.passcode ?? ""
+        pendingPasscode = nil
+        refreshSavedPasscode()
+        if imported.values["mapLatitude"] != nil || imported.values["mapLongitude"] != nil {
+            let location = Self.savedCenter()
+            followGPS = false
+            center = location
+            focus = MapFocus(callsign: "", coordinate: location)
+        }
+    }
+
     private func refreshSavedPasscode() {
         hasSavedPasscode = PasscodeKeychain.load(for: normalizedCallsign(callsign)) != nil
     }
@@ -1047,6 +1156,7 @@ private struct StationMap: View {
             validationError = true
             return
         }
+        deliberatelyDisconnected = false
         callsign = account
         pendingPasscode = enableSending && !typed.isEmpty ? typed : nil
         passcode = ""

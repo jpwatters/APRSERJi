@@ -70,6 +70,11 @@ struct StationListView: View {
                         Picker("Sort by", selection: $sort) {
                             ForEach(StationSort.allCases) { Text($0.rawValue).tag($0) }
                         }
+                        Divider()
+                        Button("Reset search and category") {
+                            search = ""
+                            filter = .all
+                        }
                     } label: {
                         Label("Sort", systemImage: "arrow.up.arrow.down")
                     }
