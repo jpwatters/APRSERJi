@@ -43,7 +43,7 @@ struct APRSERJiApp: App {
 
 /** The app's name and version, as shown in the title bar: "APRSERJi 0.5.5". */
 enum AppInfo {
-    static let releasesURL = URL(string: "https://github.com/kj4dxk/APRSERJi/releases")!
+    static let releasesURL = URL(string: "https://github.com/jpwatters/APRSERJi/releases")!
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     static let title = version.isEmpty ? "APRSERJi" : "APRSERJi \(version)"
     static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""

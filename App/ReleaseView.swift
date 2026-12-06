@@ -80,13 +80,13 @@ struct ReleaseView: View {
             let parts = version.split(separator: ".", omittingEmptySubsequences: false)
             return !draft && parts.count == 3 && parts.allSatisfy { Int($0) != nil }
                 && html_url.scheme == "https" && html_url.host == "github.com"
-                && html_url.path.hasPrefix("/kj4dxk/APRSERJi/releases/tag/")
+                && html_url.path.hasPrefix("/jpwatters/APRSERJi/releases/tag/")
         }
     }
 
     @MainActor
     private func checkForUpdates() async {
-        let url = URL(string: "https://api.github.com/repos/kj4dxk/APRSERJi/releases?per_page=20")!
+        let url = URL(string: "https://api.github.com/repos/jpwatters/APRSERJi/releases?per_page=20")!
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 10
         configuration.timeoutIntervalForResource = 15

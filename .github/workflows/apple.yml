@@ -58,7 +58,7 @@ jobs:
             SHA256SUMS.txt
           if-no-files-found: error
   release:
-    if: github.ref_type == 'tag'
+    if: false  # jpwatters/APRSERJi: releases come from ./release.sh (signed and notarized)
     needs: build
     runs-on: ubuntu-latest
     permissions:
