@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Publishes README.md, Readme.PDF, docs/architecture.pdf and the screenshot tour (docs/tour) to a GitHub repo
-in one commit, without any source code: README.md has its other links pointed at jpwatters/APRSERJi, the
-PDFs and docs/tour go as they are, and tour files that no longer exist here are removed there. Files that haven't changed aren't uploaded again.
+Publishes README.md, Readme.PDF, architecture.pdf and the screenshot tour (docs/tour) to a GitHub repo in one
+commit, without any source code: README.md has its other links pointed at jpwatters/APRSERJi, Readme.PDF and
+docs/architecture.pdf go at the top level side by side, docs/tour goes as it is, and tour files that no longer
+exist here are removed there. Files that haven't changed aren't uploaded again.
 Used by pushkko.sh. Needs GH_TOKEN (pushkko.sh passes the KC9KKO gh login's token).
 Usage: publish-kko.py OWNER/REPO "commit message"
 """
@@ -45,11 +46,11 @@ def local_files():
                              os.path.join(ROOT, "README.md"), "/dev/stdout", "--keep-tour"],
                             capture_output=True, check=True).stdout
     files["README.md"] = readme
-    # The README and the architecture notes as PDFs, at the same paths as in jpwatters/APRSERJi.
-    for path in ("Readme.PDF", "docs/architecture.pdf"):
-        full = os.path.join(ROOT, path)
+    # The README and the architecture notes as PDFs, side by side at the top level.
+    for source, target in (("Readme.PDF", "Readme.PDF"), ("docs/architecture.pdf", "architecture.pdf")):
+        full = os.path.join(ROOT, source)
         if os.path.isfile(full):
-            files[path] = open(full, "rb").read()
+            files[target] = open(full, "rb").read()
     tour = os.path.join(ROOT, "docs/tour")
     for folder, _, names in os.walk(tour):
         for name in names:
@@ -85,8 +86,10 @@ def main():
                    {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
         changes.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
         print(f"  {path}")
+    # Files that moved: architecture.pdf was in docs/ before it went next to Readme.PDF.
+    MOVED = {"docs/architecture.pdf"}
     for path in sorted(remote):
-        if path.startswith("docs/tour/") and path not in files:
+        if (path.startswith("docs/tour/") or path in MOVED) and path not in files:
             changes.append({"path": path, "mode": "100644", "type": "blob", "sha": None})
             print(f"  removed {path}")
     if not changes:

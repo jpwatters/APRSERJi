@@ -153,7 +153,7 @@ internal object CwopUploader {
     suspend fun upload(host: String, port: Int, callsign: String, passcode: String, packet: String, version: String) {
         val selector = SelectorManager(Dispatchers.Default)
         try {
-            val socket = withTimeout(20_000) { aSocket(selector).tcp().connect(Ipv4.pick(host), port) }
+            val socket = withTimeout(20_000) { aSocket(selector).tcp().connect(ServerAddresses.pickIpv4(host), port) }
             try {
                 val input = socket.openReadChannel()
                 val output = socket.openWriteChannel(autoFlush = true)

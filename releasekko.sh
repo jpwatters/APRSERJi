@@ -2,7 +2,7 @@
 # Publish a signed, notarized APRSERJi DMG on github.com/kc9kko/APRSERJi-MacOS's Releases page.
 # Only the release (DMG and checksum) goes to kc9kko/APRSERJi-MacOS; the source code is not pushed there.
 # The DMG (made by release-devid.sh) holds the app, the tour, APRSERJi.pdf, Readme.PDF and architecture.pdf;
-# ./pushkko.sh puts README.md, Readme.PDF, docs/architecture.pdf and the tour in the repository itself.
+# ./pushkko.sh puts README.md, Readme.PDF, architecture.pdf (top level) and the tour in the repository itself.
 # The version bump is committed and tagged here on this Mac only; ./push.sh sends it to jpwatters/APRSERJi.
 # Usage: ./releasekko.sh 0.6.0
 set -euo pipefail

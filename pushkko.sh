@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Push README.md, Readme.PDF, docs/architecture.pdf and the screenshot tour (docs/tour) to
+# Push README.md, Readme.PDF, architecture.pdf (both at the top level) and the screenshot tour (docs/tour) to
 # github.com/kc9kko/APRSERJi-MacOS (no code). README's
 # other links into docs/ are pointed at jpwatters/APRSERJi, where docs/ lives, so its pictures still show.
 # Usage: ./pushkko.sh "What changed"
@@ -36,8 +36,8 @@ GH_USER=$(gh api user --jq .login)
 echo "GitHub login: $GH_USER"
 gh repo view "$REPO" >/dev/null 2>&1 || { echo "$GH_USER can't see $REPO. Create it on GitHub first; nothing was changed."; exit 1; }
 
-# README.md (its links into docs/ pointed at jpwatters/APRSERJi, except the tour), Readme.PDF,
-# docs/architecture.pdf and docs/tour, in one commit.
+# README.md (its links into docs/ pointed at jpwatters/APRSERJi, except the tour), Readme.PDF and
+# architecture.pdf at the top level, and docs/tour, in one commit.
 trap '[ "$PREV_USER" != "$GH_USER" ] && gh auth switch --hostname github.com --user "$PREV_USER" >/dev/null 2>&1 || true' EXIT
 GH_TOKEN="$(gh auth token)" python3 tour/publish-kko.py "$REPO" "$MESSAGE"
 echo "GitHub: https://github.com/$REPO"
