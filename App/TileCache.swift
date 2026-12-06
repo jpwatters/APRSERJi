@@ -1,3 +1,4 @@
+import AprsCore
 import Foundation
 import MapKit
 import SwiftUI
@@ -90,23 +91,7 @@ enum TileCache {
         Int64(UserDefaults.standard.object(forKey: "tileBudgetMB") as? Int ?? 1024) * 1_048_576
     }
 
-    /** Slippy-map tile numbers covering a region at one zoom level. */
-    static func tiles(in region: MKCoordinateRegion, zoom z: Int) -> [(x: Int, y: Int)] {
-        let n = Double(1 << z)
-        func x(_ lon: Double) -> Int { Int(floor((lon + 180) / 360 * n)) }
-        func y(_ lat: Double) -> Int {
-            let r = max(-85.0511, min(85.0511, lat)) * .pi / 180
-            return Int(floor((1 - log(tan(r) + 1 / cos(r)) / .pi) / 2 * n))
-        }
-        let west = region.center.longitude - region.span.longitudeDelta / 2
-        let east = region.center.longitude + region.span.longitudeDelta / 2
-        let north = region.center.latitude + region.span.latitudeDelta / 2
-        let south = region.center.latitude - region.span.latitudeDelta / 2
-        let maxIndex = Int(n) - 1
-        let xs = max(0, x(west))...min(maxIndex, x(east))
-        let ys = max(0, y(north))...min(maxIndex, y(south))
-        return xs.flatMap { tx in ys.map { (tx, $0) } }
-    }
+
 }
 
 extension TilePreset {
@@ -131,13 +116,33 @@ final class TilePreloader: ObservableObject {
     @Published var usage = TileCache.usage()
     private var job: Task<Void, Never>?
 
-    func plan(_ preset: TilePreset, region: MKCoordinateRegion, from: Int, to: Int) -> [(z: Int, x: Int, y: Int)] {
-        (from...max(from, to)).flatMap { z in TileCache.tiles(in: region, zoom: z).map { (z, $0.x, $0.y) } }
+    func plan(region: MKCoordinateRegion, from: Int, to: Int) -> [TileBand] {
+        let coordinates = [region.center.latitude, region.center.longitude,
+                           region.span.latitudeDelta, region.span.longitudeDelta]
+        guard coordinates.allSatisfy({ $0.isFinite }), (0...18).contains(from), (from...18).contains(to) else { return [] }
+
+        let latitudeSpan = min(180, max(0, region.span.latitudeDelta)) / 2
+        let longitudeSpan = min(360, max(0, region.span.longitudeDelta)) / 2
+        func latitude(_ value: Double) -> Double { min(85.05113, max(-85.05113, value)) }
+        func longitude(_ value: Double) -> Double {
+            let wrapped = value.truncatingRemainder(dividingBy: 360)
+            if wrapped > 180 { return wrapped - 360 }
+            if wrapped < -180 { return wrapped + 360 }
+            return wrapped
+        }
+        return TilePlan.shared.bands(
+            south: latitude(region.center.latitude - latitudeSpan),
+            west: longitudeSpan == 180 ? -180 : longitude(region.center.longitude - longitudeSpan),
+            north: latitude(region.center.latitude + latitudeSpan),
+            east: longitudeSpan == 180 ? 180 : longitude(region.center.longitude + longitudeSpan),
+            minZoom: Int32(from), maxZoom: Int32(to))
     }
 
-    func start(_ preset: TilePreset, tiles: [(z: Int, x: Int, y: Int)]) {
-        guard !busy, preset.allowsPreload else { return }
-        let work = Array(tiles.prefix(Self.maximumTiles))
+    func start(_ preset: TilePreset, bands: [TileBand]) {
+        let count = bands.reduce(Int64(0)) { $0 + $1.count }
+        guard !busy, preset.allowsPreload, count > 0, count <= Int64(Self.maximumTiles) else { return }
+        let work = TilePlan.shared.tiles(bands: bands, limit: Int32(Self.maximumTiles))
+            .map { (z: Int($0.z), x: Int($0.x), y: Int($0.y)) }
         busy = true
         done = 0
         failed = 0
@@ -208,17 +213,15 @@ struct OfflineMapsSection: View {
             } else if tilePreset.allowsPreload {
                 Stepper("Zoom levels \(MapViewport.zoom)–\(min(18, MapViewport.zoom + extraLevels))",
                         value: $extraLevels, in: 0...6)
-                let count = MapViewport.region.map {
-                    loader.plan(tilePreset, region: $0, from: MapViewport.zoom, to: min(18, MapViewport.zoom + extraLevels)).count
-                } ?? 0
+                let bands = MapViewport.region.map {
+                    loader.plan(region: $0, from: MapViewport.zoom, to: min(18, MapViewport.zoom + extraLevels))
+                } ?? []
+                let count = bands.reduce(Int64(0)) { $0 + $1.count }
                 Button("Download visible map area (\(count.formatted()) tiles)") {
-                    if let region = MapViewport.region {
-                        loader.start(tilePreset, tiles: loader.plan(tilePreset, region: region, from: MapViewport.zoom,
-                                                                     to: min(18, MapViewport.zoom + extraLevels)))
-                    }
+                    loader.start(tilePreset, bands: bands)
                 }
-                .disabled(count == 0 || count > TilePreloader.maximumTiles)
-                if count > TilePreloader.maximumTiles {
+                .disabled(count == 0 || count > Int64(TilePreloader.maximumTiles))
+                if count > Int64(TilePreloader.maximumTiles) {
                     Text("That is more than \(TilePreloader.maximumTiles.formatted()) tiles. Zoom the map in or choose fewer levels.")
                         .font(.caption).foregroundStyle(.orange)
                 }
