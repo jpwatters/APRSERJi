@@ -27,6 +27,7 @@ targets:
         CFBundleName: APRSERJi
         NSLocationWhenInUseUsageDescription: &locationUsage APRSERJi uses your location to show and follow your GPS track while the app is open.
         NSAppTransportSecurity: &tileTransport
+          NSAllowsLocalNetworking: true
           NSExceptionDomains:
             pdeffenb.homeip.net:
               NSExceptionAllowsInsecureHTTPLoads: true

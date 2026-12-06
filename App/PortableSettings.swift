@@ -101,6 +101,30 @@ enum PortableSettings {
         }),
         Field("map", "latitude", "mapLatitude", 42.36, accepts: decimal(-90...90)),
         Field("map", "longitude", "mapLongitude", -71.06, accepts: decimal(-180...180)),
+        Field("map", "online_enabled", "mapOnlineEnabled", true),
+        Field("map", "attribution", "customTileAttribution", "Map tiles"),
+        Field("map", "attribution_url", "customTileAttributionURL", "https://www.openstreetmap.org/copyright"),
+        Field("offline", "enabled", "offlineTilesOnly", false),
+        Field("offline", "maximum_tiles", "offlineTileLimit", 5000, accepts: integer(1...Int.max)),
+        Field("connectivity", "failover", "portableServerFailover", false),
+        Field("status", "enabled", "statusEnabled", false),
+        Field("messaging", "auto_reply", "autoReplyEnabled", false),
+        Field("messaging", "reply_minutes", "autoReplyMinutes", 30, accepts: integer(1...1440)),
+        Field("messaging", "reply_text", "autoReplyText", "Away from keyboard"),
+        Field("telemetry", "enabled", "telemetryEnabled", false),
+        Field("telemetry", "title", "telemetryTitle", "APRSERJi"),
+        Field("weatherstation", "enabled", "wxBeaconEnabled", false),
+        Field("weatherstation", "object", "wxObjectName", ""),
+        Field("logging", "retention_days", "trackLogDays", 30, accepts: integer(1...3650)),
+        Field("status", "grid", "statusGrid", false),
+        Field("status", "text", "statusText", ""),
+        Field("beacon", "smart_fast_seconds", "smartFastSeconds", 180, accepts: integer(1...86400)),
+        Field("beacon", "smart_turn_seconds", "smartTurnSeconds", 15, accepts: integer(1...86400)),
+        Field("beacon", "smart_turn_slope", "smartTurnSlope", 255.0, accepts: decimal(0...10000)),
+        Field("beacon", "heading_degrees", "geniusHeading", 30.0, accepts: decimal(0...360)),
+        Field("beacon", "forecast_error_meters", "geniusForecastMeters", 160.9344, accepts: decimal(0...1000000)),
+        Field("beacon", "distance_meters", "geniusDistanceMeters", 1609.344, accepts: decimal(0...1000000)),
+        Field("beacon", "status_tag", "beaconMicEStatus", ""),
         Field("display", "trails", "layerTracks", true),
         Field("display", "maximum_age_minutes", "viewMaxAgeMinutes", 30, accepts: integer(1...1440)),
         Field("display", "cleared_before_millis", "stationDisplayClearedAtMillis", 0, accepts: integer(0...Int.max)),
@@ -126,6 +150,7 @@ enum PortableSettings {
         Field("aprserji", "range_center_miles", "rangeCenterMiles", 500, accepts: integer(1...1000)),
         Field("aprserji", "restore_station_minutes", "restoreStationMinutes", 60, accepts: integer(0...1440)),
         Field("aprserji", "backup_servers", "backupServers", ""),
+        Field("aprserji", "enable_sending", "enableSending", false),
         Field("aprserji", "watch_list", "viewWatchList", ""),
         Field("aprserji", "labels", "layerLabels", "Callsign", accepts: {
             $0.string.map { ["No labels", "Callsign", "Callsign and details"].contains($0) } ?? false
@@ -137,6 +162,15 @@ enum PortableSettings {
         Field("aprserji", "regional_feed_endpoint", "regionalFeedEndpoint", ""),
         Field("aprserji", "regional_feed_filter", "regionalFeedFilter", "")
     ]
+
+    static func validTileTemplate(_ text: String) -> Bool {
+        guard text.utf8.count <= 4096, ["{x}", "{y}", "{z}"].allSatisfy(text.contains) else { return false }
+        let sample = text.replacingOccurrences(of: "{x}", with: "1")
+            .replacingOccurrences(of: "{y}", with: "1").replacingOccurrences(of: "{z}", with: "1")
+        guard let url = URLComponents(string: sample), let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil else { return false }
+        return url.scheme == "https" || url.scheme == "http"
+    }
 
     private static func parse(_ text: String) throws -> TOMLTable {
         guard text.utf8.count <= maximumBytes, !text.utf8.contains(0) else { throw Problem.file }
@@ -185,7 +219,7 @@ enum PortableSettings {
         let credential = try read(aprs, "passcode", "aprs.passcode") { $0.string }
         let passcode = credential.flatMap { $0.isEmpty || $0 == "-1" ? nil : $0 }
         if let passcode, !validPasscode(passcode) { throw Problem.field("aprs.passcode") }
-        if credential != nil { values["enableSending"] = passcode != nil }
+        if credential != nil, values["enableSending"] == nil { values["enableSending"] = passcode != nil }
         if let enabled = values.removeValue(forKey: "beaconEnabled") as? Bool {
             values[importedBeaconKey] = enabled
             values["beaconEnabled"] = false
@@ -210,9 +244,14 @@ enum PortableSettings {
         }
 
         let map = try section(root, "map")
-        if let url = try read(map, "tile_url", "map.tile_url", decode: { $0.string }),
-           let preset = mapSources.first(where: { $0.value == url }) {
-            values["tilePreset"] = preset.key
+        if let url = try read(map, "tile_url", "map.tile_url", decode: { $0.string }), !url.isEmpty {
+            guard validTileTemplate(url) else { throw Problem.field("map.tile_url") }
+            if let preset = mapSources.first(where: { $0.value == url }) {
+                values["tilePreset"] = preset.key
+            } else {
+                values["tilePreset"] = "Custom"
+                values["customTileURL"] = url
+            }
         }
 
         let position = try section(root, "position")
@@ -247,6 +286,67 @@ enum PortableSettings {
         } else if position["source"] != nil {
             values["beaconSource"] = "GPS"
         }
+        if let seconds = try read(try section(root, "status"), "interval_seconds", "status.interval_seconds", decode: { $0.int }),
+           (60...86400).contains(seconds) {
+            values["statusMinutes"] = max(1, seconds / 60)
+        }
+        if let radar = try read(try section(root, "weather"), "radar_enabled", "weather.radar_enabled", decode: { $0.bool }) {
+            values["radarOpacity"] = radar ? min(0.9, max(0, number((try section(root, "weather"))["radar_opacity"] ?? 0.5) ?? 0.5)) : 0
+        }
+        if let comments = try read(beacon, "comments", "beacon.comments", decode: stringArray) {
+            let index = beacon["selected_comment"]?.int ?? 0
+            values["beaconComment"] = beacon["comment_enabled"]?.bool == false || !comments.indices.contains(index) ? "" : comments[index]
+        }
+        if let smart = beacon["smart"]?.bool {
+            values["beaconMode"] = smart ? "SmartBeaconing" : (beacon["time_only"]?.bool == true ? "Fixed interval" : "GeniusBeaconing")
+        }
+        if let seconds = beacon["maximum_seconds"]?.int, (60...86400).contains(seconds) {
+            values["smartSlowSeconds"] = seconds
+            values["geniusMaxMinutes"] = seconds / 60
+            values["beaconMinutes"] = seconds / 60
+        }
+        if let seconds = beacon["minimum_seconds"]?.int, (1...86400).contains(seconds) {
+            values["smartMinSeconds"] = seconds
+            values["geniusMinSeconds"] = seconds
+        }
+        for (key, preference) in [("smart_slow_knots", "smartSlowMph"), ("smart_fast_knots", "smartFastMph")] {
+            if let knots = beacon[key].flatMap(number), (0...1000).contains(knots) {
+                values[preference] = knots * 1.150779
+            }
+        }
+        for (sectionName, key, preference) in [
+            ("telemetry", "interval_seconds", "telemetryMinutes"),
+            ("weatherstation", "interval_seconds", "wxBeaconMinutes")
+        ] {
+            if let seconds = try section(root, sectionName)[key]?.int, (60...86400).contains(seconds) {
+                values[preference] = seconds / 60
+            }
+        }
+        for (sectionName, internet, radio) in [("telemetry", "telemetryIS", "telemetryRF"),
+                                               ("weatherstation", "wxIS", "wxRF")] {
+            if let route = try section(root, sectionName)["route"]?.string, ["is", "rf", "both"].contains(route) {
+                values[internet] = route != "rf"
+                values[radio] = route != "is"
+            }
+        }
+        let station = try section(root, "weatherstation")
+        if station["source"]?.string == "file", let path = station["file"]?.string {
+            values["wxFilePath"] = path
+            values["wxSource"] = "File (wxnow.txt or JSON)"
+        }
+        let logging = try section(root, "logging")
+        if logging["csv"] != nil || logging["gpx"] != nil {
+            let csv = logging["csv"]?.bool ?? false
+            let gpx = logging["gpx"]?.bool ?? true
+            values["trackLogCSV"] = csv
+            values["trackLogGPX"] = gpx
+            values["trackLogEnabled"] = csv || gpx
+        }
+        if let calls = logging["calls"].flatMap(stringArray) {
+            let ownCall = values["callsign"] as? String ?? ""
+            values["trackLogCalls"] = calls.filter { $0 != ownCall }.joined(separator: ",")
+            values["trackLogOwn"] = calls.isEmpty || calls.contains(ownCall) || calls.contains("*")
+        }
         return Import(values: values, passcode: passcode, template: root.convert())
     }
 
@@ -265,7 +365,13 @@ enum PortableSettings {
         min(500, Int((Double(min(1000, max(1, miles))) * 1.609344).rounded()))
     }
 
-    private static func validPasscode(_ value: String) -> Bool {
+    static func storedCredential(in text: String) throws -> (callsign: String, passcode: String?) {
+        let table = try section(parse(text), "aprs")
+        let code = table["passcode"]?.string
+        return (table["callsign"]?.string ?? "", code.flatMap { validPasscode($0) ? $0 : nil })
+    }
+
+    static func validPasscode(_ value: String) -> Bool {
         (1...5).contains(value.utf8.count) && value.utf8.allSatisfy { (48...57).contains($0) }
     }
 
@@ -315,8 +421,11 @@ enum PortableSettings {
         if root["display"] == nil { root["display"] = display }
 
         let map = try section(root, "map")
-        if map["tile_url"] == nil || mapSources.values.contains(map["tile_url"]?.string ?? "") {
-            map["tile_url"] = mapSources[defaults.string(forKey: "tilePreset") ?? ""] ?? mapSources["pdeffenb"]!
+        let selected = defaults.string(forKey: "tilePreset") ?? "pdeffenb"
+        if selected == "Custom", let custom = defaults.string(forKey: "customTileURL"), validTileTemplate(custom) {
+            map["tile_url"] = custom
+        } else {
+            map["tile_url"] = mapSources[selected] ?? mapSources["pdeffenb"]!
         }
         if root["map"] == nil { root["map"] = map }
 
@@ -341,12 +450,85 @@ enum PortableSettings {
             beacon["symbol_table"] = String(symbol.prefix(1))
             beacon["symbol"] = String(symbol.suffix(1))
         }
+        if let mode = defaults.string(forKey: "beaconMode") {
+            beacon["smart"] = mode == "SmartBeaconing"
+            beacon["time_only"] = mode == "Fixed interval"
+            let intervalKey = mode == "Fixed interval" ? "beaconMinutes" : "geniusMaxMinutes"
+            let maximum = mode == "SmartBeaconing"
+                ? defaults.object(forKey: "smartSlowSeconds") as? Int ?? 1800
+                : min(1440, max(1, defaults.object(forKey: intervalKey) as? Int ?? 30)) * 60
+            beacon["maximum_seconds"] = maximum
+            let minimumKey = mode == "SmartBeaconing" ? "smartMinSeconds" : "geniusMinSeconds"
+            beacon["minimum_seconds"] = min(maximum, max(1, defaults.object(forKey: minimumKey) as? Int ?? 30))
+        }
+        if let comment = defaults.string(forKey: "beaconComment") {
+            let index = max(0, beacon["selected_comment"]?.int ?? 0)
+            var comments = beacon["comments"].flatMap(stringArray) ?? []
+            if comments.indices.contains(index) { comments[index] = comment }
+            else { comments.append(comment); beacon["selected_comment"] = comments.count - 1 }
+            beacon["comments"] = TOMLArray(comments.map { $0 as TOMLValueConvertible })
+            beacon["comment_enabled"] = !comment.isEmpty
+        }
+        for (key, preference) in [("smart_slow_knots", "smartSlowMph"), ("smart_fast_knots", "smartFastMph")] {
+            if let mph = defaults.object(forKey: preference) as? Double { beacon[key] = mph / 1.150779 }
+        }
         if root["beacon"] == nil { root["beacon"] = beacon }
+
+        let weather = try section(root, "weather")
+        if let radar = defaults.object(forKey: "radarOpacity") as? Double {
+            weather["radar_enabled"] = radar > 0
+            weather["radar_opacity"] = min(1, max(0, radar))
+            if radar > 0, (weather["radar_url"]?.string ?? "").isEmpty {
+                weather["radar_url"] = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png"
+            }
+        }
+        if root["weather"] == nil { root["weather"] = weather }
+        if let minutes = defaults.object(forKey: "statusMinutes") as? Int {
+            let status = try section(root, "status")
+            status["interval_seconds"] = min(1440, max(1, minutes)) * 60
+            if root["status"] == nil { root["status"] = status }
+        }
 
         let groups = try section(root, "groups")
         let names = (defaults.string(forKey: "ansrvrGroups") ?? "").split(separator: ",").map(String.init)
         groups["names"] = TOMLArray(names.map { $0 as TOMLValueConvertible })
         if root["groups"] == nil { root["groups"] = groups }
+        for (sectionName, preference, internet, radio) in [
+            ("telemetry", "telemetryMinutes", "telemetryIS", "telemetryRF"),
+            ("weatherstation", "wxBeaconMinutes", "wxIS", "wxRF")
+        ] {
+            let table = try section(root, sectionName)
+            if let minutes = defaults.object(forKey: preference) as? Int {
+                table["interval_seconds"] = min(1440, max(1, minutes)) * 60
+            }
+            let useInternet = defaults.object(forKey: internet) as? Bool ?? true
+            let useRadio = defaults.bool(forKey: radio)
+            if defaults.object(forKey: internet) != nil || defaults.object(forKey: radio) != nil {
+                if useInternet || useRadio { table["route"] = useInternet ? (useRadio ? "both" : "is") : "rf" }
+            }
+            if sectionName == "weatherstation", defaults.string(forKey: "wxSource") == "File (wxnow.txt or JSON)",
+               let path = defaults.string(forKey: "wxFilePath"), !path.isEmpty {
+                table["source"] = "file"
+                table["file"] = path
+            }
+            if root[sectionName] == nil { root[sectionName] = table }
+        }
+        let logging = try section(root, "logging")
+        if defaults.object(forKey: "trackLogEnabled") != nil {
+            let enabled = defaults.bool(forKey: "trackLogEnabled")
+            logging["csv"] = enabled && (defaults.object(forKey: "trackLogCSV") as? Bool ?? true)
+            logging["gpx"] = enabled && (defaults.object(forKey: "trackLogGPX") as? Bool ?? true)
+        }
+        if let names = defaults.string(forKey: "trackLogCalls") {
+            var calls = names.split { $0 == "," || $0.isWhitespace }.map(String.init)
+                .filter { (1...9).contains($0.count) && !$0.contains("/") && !$0.contains("\\") }
+            let ownCall = defaults.string(forKey: "callsign") ?? ""
+            if !calls.isEmpty, defaults.bool(forKey: "trackLogOwn"), !ownCall.isEmpty, !calls.contains(ownCall) {
+                calls.append(ownCall)
+            }
+            logging["calls"] = TOMLArray(calls.map { $0 as TOMLValueConvertible })
+        }
+        if root["logging"] == nil { root["logging"] = logging }
         return root.convert() + "\n"
     }
 }

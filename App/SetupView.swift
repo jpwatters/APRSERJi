@@ -29,6 +29,12 @@ struct SetupView: View {
         ("display", "Display, alerts and updates", "units notifications version about releases")
     ]
     @AppStorage("useMetric") private var metric = false
+    @AppStorage("tilePreset") private var tilePreset: TilePreset = .project
+    @AppStorage("customTileURL") private var customTileURL = ""
+    @AppStorage("customTileAttribution") private var customTileAttribution = "Map tiles"
+    @AppStorage("customTileAttributionURL") private var customTileAttributionURL = ""
+    @AppStorage("mapOnlineEnabled") private var mapOnlineEnabled = true
+    @AppStorage("offlineTilesOnly") private var offlineTilesOnly = false
     @AppStorage("notifyMessages") private var notify = true
     @AppStorage("layerTracks") private var tracks = true
     @AppStorage("layerCoverage") private var coverage = false
@@ -74,6 +80,19 @@ struct SetupView: View {
                 WeatherStationSections(core: core).id("weather")
                 ServicesSections(core: core).id("services")
                 Section {
+                    Picker("Base map", selection: $tilePreset) {
+                        ForEach(TilePreset.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    if tilePreset == .custom {
+                        TextField("Tile URL with {z}, {x} and {y}", text: $customTileURL)
+                        if !PortableSettings.validTileTemplate(customTileURL) {
+                            Text("Enter a valid XYZ tile URL").font(.caption).foregroundStyle(Color.orange)
+                        }
+                        TextField("Map attribution", text: $customTileAttribution)
+                        TextField("Attribution link", text: $customTileAttributionURL)
+                    }
+                    Toggle("Fetch base tiles", isOn: $mapOnlineEnabled)
+                    Toggle("Use cached base tiles only", isOn: $offlineTilesOnly)
                     Toggle("Paths of travel", isOn: $tracks)
                     Toggle("Dead reckoning for moving stations", isOn: $deadReckoning)
                     Toggle("PHG coverage circles", isOn: $coverage)

@@ -187,7 +187,7 @@ final class WatchCompanion: NSObject {
         let d = UserDefaults.standard
         let account = normalizedCallsign(d.string(forKey: "callsign") ?? "")
         guard AprsProtocol.shared.validCallsign(value: account) else { return fail("No callsign set on the iPhone") }
-        guard let passcode = PasscodeKeychain.load(for: account) else {
+        guard let passcode = PortableSettingsDisk.load(for: account) else {
             return fail("No saved passcode: connect once with Enable sending on the iPhone")
         }
 

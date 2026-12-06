@@ -285,6 +285,7 @@ struct ObjectsView: View {
     let mapCenter: CLLocationCoordinate2D
     let myPosition: CLLocationCoordinate2D?
     @State private var objects: [ObjectSetting] = SavedList.load("ownObjects")
+    @AppStorage("ownObjects") private var storedObjects = Data()
     @State private var editing: ObjectSetting?
 
     var body: some View {
@@ -334,6 +335,7 @@ struct ObjectsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Objects & bulletins")
+        .onChange(of: storedObjects) { _, _ in objects = SavedList.load("ownObjects") }
         .sheet(item: $editing) { object in
             ObjectEditor(object: object, mapCenter: mapCenter, myPosition: myPosition, onSave: { saved in
                 if let i = objects.firstIndex(where: { $0.id == saved.id }) { objects[i] = saved } else { objects.append(saved) }

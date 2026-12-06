@@ -20,19 +20,21 @@ final class TrackLogger {
     }
 
     func tick(tracks: [String: [TrackPoint]], own: CLLocation?, ownCall: String, defaults d: UserDefaults = .standard) {
-        guard d.bool(forKey: "trackLogEnabled") else { return }
+        let csv = d.object(forKey: "trackLogCSV") as? Bool ?? true
+        let gpx = d.object(forKey: "trackLogGPX") as? Bool ?? true
+        guard d.bool(forKey: "trackLogEnabled"), csv || gpx else { return }
         let patterns = WatchList.parse(d.string(forKey: "trackLogCalls") ?? "")
         for (call, points) in tracks where WatchList.matches(call, patterns) {
             let since = logged[call] ?? 0
             let fresh = points.filter { $0.timeMillis > since }
             guard !fresh.isEmpty else { continue }
-            for p in fresh { append(call, latitude: p.latitude, longitude: p.longitude, time: Date(timeIntervalSince1970: Double(p.timeMillis) / 1000), extra: nil) }
+            for p in fresh { append(call, latitude: p.latitude, longitude: p.longitude, time: Date(timeIntervalSince1970: Double(p.timeMillis) / 1000), extra: nil, csvEnabled: csv, gpxEnabled: gpx) }
             logged[call] = fresh.last!.timeMillis
         }
         if d.object(forKey: "trackLogOwn") as? Bool ?? true, let fix = own, fix.timestamp != lastOwn {
             if lastOwn == nil || fix.timestamp.timeIntervalSince(lastOwn!) >= 5 {
                 append(ownCall.isEmpty ? "MY-POSITION" : ownCall, latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude,
-                       time: fix.timestamp, extra: fix.verticalAccuracy >= 0 ? fix.altitude : nil)
+                       time: fix.timestamp, extra: fix.verticalAccuracy >= 0 ? fix.altitude : nil, csvEnabled: csv, gpxEnabled: gpx)
                 lastOwn = fix.timestamp
             }
         }
@@ -46,7 +48,7 @@ final class TrackLogger {
         String(call.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
     }
 
-    private func append(_ call: String, latitude: Double, longitude: Double, time: Date, extra altitude: Double?) {
+    private func append(_ call: String, latitude: Double, longitude: Double, time: Date, extra altitude: Double?, csvEnabled: Bool, gpxEnabled: Bool) {
         let day = ISO8601DateFormatter.string(from: time, timeZone: .current, formatOptions: [.withFullDate])
         let base = Self.folder.appendingPathComponent(day, isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
@@ -54,7 +56,8 @@ final class TrackLogger {
         // CSV
         let csv = base.appendingPathComponent(safe(call) + ".csv")
         let row = String(format: "%@,%.6f,%.6f,%@\n", stamp, latitude, longitude, altitude.map { String(format: "%.1f", $0) } ?? "")
-        appendText(csv, row, header: "time,latitude,longitude,altitude_m\n")
+        if csvEnabled { appendText(csv, row, header: "time,latitude,longitude,altitude_m\n") }
+        guard gpxEnabled else { return }
         // GPX: write the point before the closing tags so the file is always complete.
         let gpx = base.appendingPathComponent(safe(call) + ".gpx")
         let point = String(format: "<trkpt lat=\"%.6f\" lon=\"%.6f\">%@<time>%@</time></trkpt>\n", latitude, longitude,
@@ -95,6 +98,8 @@ final class TrackLogger {
 struct TrackLogSection: View {
     @AppStorage("trackLogEnabled") private var enabled = false
     @AppStorage("trackLogOwn") private var own = true
+    @AppStorage("trackLogCSV") private var csv = true
+    @AppStorage("trackLogGPX") private var gpx = true
     @AppStorage("trackLogCalls") private var calls = ""
     @AppStorage("trackLogDays") private var days = 30
 
@@ -102,6 +107,8 @@ struct TrackLogSection: View {
         Section {
             Toggle("Write daily GPX and CSV track logs", isOn: $enabled)
             if enabled {
+                Toggle("CSV", isOn: $csv)
+                Toggle("GPX", isOn: $gpx)
                 Toggle("My own position", isOn: $own)
                 TextField("These stations (e.g. KJ4DXK*, KC9KKO-9)", text: $calls)
                 Picker("Keep logs for", selection: $days) {
