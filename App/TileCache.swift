@@ -252,3 +252,19 @@ struct OfflineMapsSection: View {
         .onAppear { loader.usage = TileCache.usage() }
     }
 }
+
+struct OfflineMapsView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form { OfflineMapsSection() }
+                .formStyle(.grouped)
+                .navigationTitle("Offline maps")
+                .toolbar { Button("Done") { dismiss() } }
+        }
+        #if os(macOS)
+        .frame(minWidth: 400, minHeight: 300)
+        #endif
+    }
+}

@@ -7,6 +7,24 @@ struct SetupView: View {
     let core: AppleAprs
     let mapCenter: CLLocationCoordinate2D
     @ObservedObject var gps: GPSTracker
+    @Binding var releasePage: ReleasePage?
+    @State private var search = ""
+
+    private let sections = [
+        ("beacon", "Beacon", "GPS SmartBeaconing location position interval"),
+        ("status", "Status and telemetry", "reports interval"),
+        ("ports", "Radio ports", "TNC RF KISS serial Bluetooth TCP modem IGate digipeater"),
+        ("cat", "CAT virtual radio", "rig control channels"),
+        ("weather", "Weather station", "Tempest wxnow weather feed"),
+        ("services", "Services", "network APRS-IS CWOP archive"),
+        ("layers", "Map layers", "labels circles radar paths trails"),
+        ("reference", "Reference layers", "roads counties boundaries"),
+        ("offline", "Offline maps", "download cache tiles"),
+        ("tracklog", "Track logs", "CSV GPX retention"),
+        ("watchalerts", "Watched-station alerts", "proximity sound"),
+        ("fcc", "FCC callsign database", "lookup"),
+        ("display", "Display, alerts and updates", "units notifications version about releases")
+    ]
     @AppStorage("useMetric") private var metric = false
     @AppStorage("notifyMessages") private var notify = true
     @AppStorage("layerTracks") private var tracks = true
@@ -28,6 +46,21 @@ struct SetupView: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
           ScrollViewReader { proxy in
             Form {
+                Section {
+                    TextField("Find a setting", text: $search)
+                    if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        let results = sections.filter {
+                            ($0.1 + " " + $0.2).localizedCaseInsensitiveContains(search.trimmingCharacters(in: .whitespacesAndNewlines))
+                        }
+                        if results.isEmpty { Text("No matching sections").foregroundStyle(.secondary) }
+                        ForEach(results, id: \.0) { section in
+                            Button(section.1) {
+                                search = ""
+                                withAnimation { proxy.scrollTo(section.0, anchor: .top) }
+                            }
+                        }
+                    }
+                }
                 BeaconSections(core: core, mapCenter: mapCenter, now: context.date, gps: gps).id("beacon")
                 StatusTelemetrySections(core: core).id("status")
                 PortsSection(core: core).id("ports")
@@ -76,7 +109,8 @@ struct SetupView: View {
                 WatchAlertSection().id("watchalerts")
                 FCCDatabaseSection().id("fcc")
                 Section {
-                    Link("APRSERJi Releases", destination: AppInfo.releasesURL)
+                    Button("Check for updates") { releasePage = .updates }
+                    Button("About APRSERJi") { releasePage = .about }
                     Toggle("Metric units", isOn: $metric)
                     Toggle("Notify me of new messages", isOn: $notify)
                         .onChange(of: notify) { _, on in if on { MessageNotifier.shared.requestAuthorization() } }

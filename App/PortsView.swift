@@ -23,6 +23,7 @@ enum TncProfile: String, Codable, CaseIterable, Identifiable {
     case kiss = "KISS"
     case simplyKiss = "Simply KISS (already in KISS)"
     case kenwood = "Kenwood (switch to KISS)"
+    case pk88 = "AEA PK-88 (KISS)"
     case agw = "AGWPE"
     case tnc2 = "TEXT / TNC2 monitor"
     var id: String { rawValue }
@@ -37,6 +38,7 @@ enum TncProfile: String, Codable, CaseIterable, Identifiable {
     var initCommands: String {
         switch self {
         case .kenwood: return "\r\rKISS ON\rRESTART\r"
+        case .pk88: return "\u{03}\u{03}\u{03}\rKISS ON\r"
         case .tnc2: return "\r\rECHO OFF\rMONITOR ON\rHEADERLN OFF\r"
         default: return ""
         }

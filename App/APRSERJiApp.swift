@@ -55,7 +55,7 @@ final class AprsModel: ObservableObject {
     /** The one connection, shared by the window and the Watch companion's background beacon. */
     static let shared = AprsModel()
 
-    let core: AppleAprs?
+    @Published private(set) var core: AppleAprs?
     @Published private(set) var running = false
     @Published private(set) var stations: [StationDetail] = []
     @Published private(set) var status = "Disconnected"
@@ -66,7 +66,10 @@ final class AprsModel: ObservableObject {
     @Published private(set) var telemetry: [String: TelemetryReport] = [:]
     @Published private(set) var bulletins: [AprsBulletin] = []
 
-    private init() {
+    private init() { retryStartup() }
+
+    func retryStartup() {
+        guard core == nil else { return }
         do {
             // The screenshot tour keeps its demo chats apart from yours, and starts fresh each run.
             let support = try FileManager.default.url(
@@ -209,7 +212,9 @@ private struct StationMap: View {
     @AppStorage("ringCount") private var ringCount = 4
     @AppStorage("nwsEnabled") private var nwsEnabled = true
     /** Set at launch when a verified passcode is saved; the app connects on its own at this time. */
+    @AppStorage("aprsISDeliberatelyDisconnected") private var deliberatelyDisconnected = false
     @State private var autoConnectAt: Date?
+    @State private var releasePage: ReleasePage?
     /** Seconds left when the countdown was paused; nil while it runs or when there is none. */
     @State private var autoConnectPaused: TimeInterval?
     @State private var autoConnectChecked = false
@@ -258,8 +263,10 @@ private struct StationMap: View {
     @State private var goToText = ""
     @State private var goToProblem = false
     @State private var showMultiTrack = false
+    @State private var showOfflineMaps = false
     @State private var toolPath: [ToolPage] = []
     @State private var tick = 0
+    @State private var announcementSelection = ""
     @State private var unread = 0
     @AppStorage("notifyMessages") private var notify = true
     @ObservedObject private var notifier = MessageNotifier.shared
@@ -287,16 +294,18 @@ private struct StationMap: View {
                         .tabItem { Label("Stations", systemImage: "list.bullet") }
                         .tag(2)
                     ChatView(core: core, account: normalizedCallsign(callsign), revision: model.revision,
+                             onAnnouncements: { announcementSelection = ""; tab = 4 },
+                             onHotg: { announcementSelection = "HOTG"; tab = 4 },
                              transportError: model.chatError, recipient: $recipient, myPosition: gps.latest?.coordinate)
                         .tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }
                         .badge(unread)
                         .tag(1)
                     BulletinsView(core: core, account: normalizedCallsign(callsign), bulletins: model.bulletins,
-                                  revision: model.revision, warnings: warnings)
+                                  revision: model.revision, warnings: warnings, selectedGroup: $announcementSelection)
                         .tabItem { Label("Bulletins", systemImage: "megaphone") }
                         .badge(warnings.atLocation.count)
                         .tag(4)
-                    SetupView(core: core, mapCenter: center, gps: gps)
+                    SetupView(core: core, mapCenter: center, gps: gps, releasePage: $releasePage)
                         .tabItem { Label("Setup", systemImage: "gearshape") }
                         .tag(3)
                     ToolsView(core: core, stations: model.stations, origin: origin.coordinate, originLabel: origin.label,
@@ -317,6 +326,12 @@ private struct StationMap: View {
             }
             .onAppear {
                 if notify && !Tour.enabled { MessageNotifier.shared.requestAuthorization() }
+            }
+            .sheet(isPresented: $showOfflineMaps) {
+                OfflineMapsView()
+            }
+            .sheet(item: $releasePage) { page in
+                ReleaseView(page: page)
             }
             .sheet(isPresented: $showMultiTrack) {
                 MultiTrackView(stations: model.stations, tracks: model.tracks, preset: tilePreset)
@@ -388,8 +403,8 @@ private struct StationMap: View {
                     model.updateCoverage(coverageAreas, watch: watchCalls)
                     if let due = autoConnectAt, Date() >= due {
                         autoConnectAt = nil
-                        if !model.running {
-                            enableSending = true
+                        if !model.running, !deliberatelyDisconnected {
+
                             connect()
                         }
                     }
@@ -428,8 +443,13 @@ private struct StationMap: View {
                 Text("Enter a valid callsign, server and TCP port. For two-way messaging, enter your APRS-IS passcode.")
             }
         } else {
-            ContentUnavailableView("Chat storage unavailable", systemImage: "externaldrive.badge.exclamationmark",
-                                   description: Text("APRSERJi could not open its local chat database."))
+            ContentUnavailableView {
+                Label("Chat storage unavailable", systemImage: "externaldrive.badge.exclamationmark")
+            } description: {
+                Text("APRSERJi could not open its local chat database.")
+            } actions: {
+                Button("Retry") { model.retryStartup() }
+            }
         }
     }
 
@@ -474,7 +494,12 @@ private struct StationMap: View {
             HStack {
                 Button(model.running ? "Disconnect" : "Connect") {
                     cancelAutoConnect()
-                    if model.running { model.disconnect() } else { connect() }
+                    if model.running {
+                        deliberatelyDisconnected = true
+                        model.disconnect()
+                    } else {
+                        connect()
+                    }
                 }
                 Text(model.status).accessibilityIdentifier("connectionStatus")
                 if model.running {
@@ -601,6 +626,10 @@ private struct StationMap: View {
                 }
                 Menu {
                     Button("Go to place, grid or callsign…") { showGoTo = true }
+                    Button("Offline maps") { showOfflineMaps = true }
+                    Divider()
+                    Button("Check for updates") { releasePage = .updates }
+                    Button("About APRSERJi") { releasePage = .about }
                     Divider()
                     Button("Measure: set A at map center") { extras.measureA = center; extras.measureB = nil }
                     if extras.measureA != nil {
@@ -980,7 +1009,7 @@ private struct StationMap: View {
 
     /** Once per launch: with a valid callsign and a server-verified passcode saved, connect in 15 seconds. */
     private func scheduleAutoConnect() {
-        guard !autoConnectChecked, !Tour.enabled else { return }
+        guard !autoConnectChecked, !Tour.enabled, !deliberatelyDisconnected else { return }
         autoConnectChecked = true
         let account = normalizedCallsign(callsign)
         guard !model.running, AprsProtocol.shared.validCallsign(value: account),
@@ -1009,7 +1038,7 @@ private struct StationMap: View {
                     .help(autoConnectPaused == nil ? "Pause the countdown" : "Resume the countdown")
                     Button("Connect now") {
                         cancelAutoConnect()
-                        enableSending = true
+
                         connect()
                     }
                     Button("Cancel") { cancelAutoConnect() }
@@ -1062,6 +1091,7 @@ private struct StationMap: View {
             validationError = true
             return
         }
+        deliberatelyDisconnected = false
         callsign = account
         pendingPasscode = enableSending && !typed.isEmpty ? typed : nil
         passcode = ""

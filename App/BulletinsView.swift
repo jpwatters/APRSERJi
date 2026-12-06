@@ -11,9 +11,10 @@ struct BulletinsView: View {
     let bulletins: [AprsBulletin]
     let revision: Int64
     @ObservedObject var warnings: NWSWarnings
+    @Binding var selectedGroup: String
     @AppStorage("nwsEnabled") private var nwsEnabled = true
     @AppStorage("ansrvrGroups") private var savedGroups = ""
-    @State private var group = ""
+
     @State private var cqText = ""
     @State private var problem: String?
     @State private var announcements: [ChatRow] = []
@@ -115,18 +116,18 @@ struct BulletinsView: View {
                 }
             }
             HStack {
-                TextField("Group name, e.g. CQ or ILLINOIS", text: $group)
-                Button("Join") { send("J", group, "", remember: true) }
-                    .disabled(group.trimmingCharacters(in: .whitespaces).isEmpty)
+                TextField("Group name, e.g. CQ or ILLINOIS", text: $selectedGroup)
+                Button("Join") { send("J", selectedGroup, "", remember: true) }
+                    .disabled(selectedGroup.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             if !groups.isEmpty {
-                Picker("Announce to", selection: $group) {
+                Picker("Announce to", selection: $selectedGroup) {
                     ForEach(groups, id: \.self) { Text($0).tag($0) }
                 }
                 HStack {
                     TextField("Announcement", text: $cqText)
-                    Button("Send") { send("CQ", group, cqText, remember: false) }
-                        .disabled(cqText.trimmingCharacters(in: .whitespaces).isEmpty || !groups.contains(group))
+                    Button("Send") { send("CQ", selectedGroup, cqText, remember: false) }
+                        .disabled(cqText.trimmingCharacters(in: .whitespaces).isEmpty || !groups.contains(selectedGroup))
                 }
             }
             HStack {
@@ -168,7 +169,7 @@ struct BulletinsView: View {
                 if let forget { list.removeAll { $0 == forget } }
                 savedGroups = list.joined(separator: ",")
                 if action == "CQ" { cqText = "" }
-                if action == "J" { group = groupName }
+                if action == "J" { selectedGroup = groupName }
             } catch {
                 problem = "Unable to queue the ANSRVR command."
             }
