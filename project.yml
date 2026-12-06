@@ -7,9 +7,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.15"
-    CURRENT_PROJECT_VERSION: "19"
+    MARKETING_VERSION: "0.5.16"
+    CURRENT_PROJECT_VERSION: "20"
     CODE_SIGN_STYLE: Automatic
+packages:
+  TOMLKit:
+    url: https://github.com/LebJe/TOMLKit.git
+    exactVersion: 0.6.0
 targets:
   APRSERJi-iOS:
     type: application
@@ -34,6 +38,7 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
     sources: [App, WatchShared]
     dependencies:
+      - package: TOMLKit
       - sdk: libsqlite3.tbd
       - framework: build/XCFrameworks/release/AprsCore.xcframework
         embed: false
@@ -76,6 +81,7 @@ targets:
           - $(AppIdentifierPrefix)org.aprserji.app
     sources: [App]
     dependencies:
+      - package: TOMLKit
       - sdk: libsqlite3.tbd
       - framework: build/XCFrameworks/release/AprsCore.xcframework
         embed: false
@@ -108,7 +114,24 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: APRSERJi
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "4"
+  PortableSettingsTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [App/PortableSettings.swift, Tests]
+    dependencies:
+      - package: TOMLKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.portable-settings-tests
 schemes:
+  PortableSettingsTests:
+    build:
+      targets:
+        PortableSettingsTests: [test]
+    test:
+      targets:
+        - PortableSettingsTests
   APRSERJi-iOS:
     build:
       targets:

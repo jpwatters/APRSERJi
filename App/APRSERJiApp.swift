@@ -311,7 +311,8 @@ private struct StationMap: View {
                         .tabItem { Label("Bulletins", systemImage: "megaphone") }
                         .badge(warnings.atLocation.count)
                         .tag(4)
-                    SetupView(core: core, mapCenter: center, gps: gps, releasePage: $releasePage)
+                    SetupView(core: core, mapCenter: center, gps: gps, releasePage: $releasePage,
+                              disconnected: !model.running, onPortableImport: applyPortableSettings)
                         .tabItem { Label("Setup", systemImage: "gearshape") }
                         .tag(3)
                     ToolsView(core: core, stations: model.stations, origin: origin.coordinate, originLabel: origin.label,
@@ -1060,7 +1061,9 @@ private struct StationMap: View {
         autoConnectChecked = true
         let account = normalizedCallsign(callsign)
         guard !model.running, AprsProtocol.shared.validCallsign(value: account),
-              PasscodeKeychain.load(for: account) != nil else { return }
+              PasscodeKeychain.load(for: account) != nil ||
+              (!enableSending && UserDefaults.standard.object(forKey: "aprsISDeliberatelyDisconnected") != nil)
+              else { return }
         autoConnectAt = Date().addingTimeInterval(15)
     }
 
@@ -1119,6 +1122,21 @@ private struct StationMap: View {
         let defaults = UserDefaults.standard
         let source = BeaconSource(rawValue: defaults.string(forKey: "beaconSource") ?? "") ?? .gps
         if defaults.bool(forKey: "beaconEnabled"), source == .gps, !gps.tracking { gps.start() }
+    }
+
+    private func applyPortableSettings(_ imported: PortableSettings.Import) {
+        guard !model.running else { return }
+        cancelAutoConnect()
+        imported.apply(to: .standard)
+        passcode = imported.passcode ?? ""
+        pendingPasscode = nil
+        refreshSavedPasscode()
+        if imported.values["mapLatitude"] != nil || imported.values["mapLongitude"] != nil {
+            let location = Self.savedCenter()
+            followGPS = false
+            center = location
+            focus = MapFocus(callsign: "", coordinate: location)
+        }
     }
 
     private func refreshSavedPasscode() {

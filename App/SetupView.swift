@@ -8,6 +8,8 @@ struct SetupView: View {
     let mapCenter: CLLocationCoordinate2D
     @ObservedObject var gps: GPSTracker
     @Binding var releasePage: ReleasePage?
+    let disconnected: Bool
+    let onPortableImport: (PortableSettings.Import) -> Void
     @State private var search = ""
 
     private let sections = [
@@ -23,6 +25,7 @@ struct SetupView: View {
         ("tracklog", "Track logs", "CSV GPX retention"),
         ("watchalerts", "Watched-station alerts", "proximity sound"),
         ("fcc", "FCC callsign database", "lookup"),
+        ("portable", "Portable settings", "TOML import export APRSERJ64 transfer"),
         ("display", "Display, alerts and updates", "units notifications version about releases")
     ]
     @AppStorage("useMetric") private var metric = false
@@ -108,6 +111,7 @@ struct SetupView: View {
                 TrackLogSection().id("tracklog")
                 WatchAlertSection().id("watchalerts")
                 FCCDatabaseSection().id("fcc")
+                PortableSettingsSection(disconnected: disconnected, onImport: onPortableImport).id("portable")
                 Section {
                     Button("Check for updates") { releasePage = .updates }
                     Button("About APRSERJi") { releasePage = .about }

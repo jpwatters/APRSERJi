@@ -1,0 +1,187 @@
+import SwiftUI
+import TOMLKit
+import UniformTypeIdentifiers
+
+private struct PortableSettingsFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let data: Data
+
+    init(_ text: String) { data = Data(text.utf8) }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw PortableSettings.Problem.file }
+        self.data = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct PortableSettingsSection: View {
+    let disconnected: Bool
+    let onImport: (PortableSettings.Import) -> Void
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var includePasscode = false
+    @State private var exportFile = PortableSettingsFile("")
+    @State private var status: String?
+
+    var body: some View {
+        Section {
+            Button("Import settings.toml…") { importing = true }
+                .disabled(!disconnected)
+            Toggle("Include saved APRS-IS passcode in export", isOn: $includePasscode)
+            Button("Export settings.toml…", action: export)
+            if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
+        } header: {
+            Text("Portable settings")
+        } footer: {
+            Text("Use the file with APRSERJ64. Import while disconnected. Review imported ports and turn beaconing on when ready. Exported files can contain credentials from the original desktop file.")
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data], onCompletion: importFile)
+        .fileExporter(isPresented: $exporting, document: exportFile, contentType: .data, defaultFilename: "settings.toml") { result in
+            exportFile = PortableSettingsFile("")
+            includePasscode = false
+            if case .success = result { status = "Settings exported." }
+            if case .failure = result { status = "Couldn’t export settings.toml." }
+        }
+    }
+
+    private func importFile(_ result: Result<URL, Error>) {
+        guard disconnected else { return }
+        do {
+            let url = try result.get()
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            guard url.pathExtension.lowercased() == "toml",
+                  let data = try handle.read(upToCount: PortableSettings.maximumBytes + 1),
+                  data.count <= PortableSettings.maximumBytes,
+                  let text = String(data: data, encoding: .utf8) else { throw PortableSettings.Problem.file }
+            let imported = try PortableSettings.load(text)
+            let ports = try PortablePortSettings.read(from: imported.template)
+            onImport(imported)
+            if !ports.isEmpty { PortablePortSettings.apply(ports) }
+            status = "Settings imported. Review connections and beaconing before use."
+        } catch let problem as PortableSettings.Problem {
+            status = problem.localizedDescription
+        } catch {
+            status = "Couldn’t read settings.toml."
+        }
+    }
+
+    private func export() {
+        do {
+            let defaults = UserDefaults.standard
+            let account = normalizedCallsign(defaults.string(forKey: "callsign") ?? "")
+            let passcode = includePasscode ? PasscodeKeychain.load(for: account) : nil
+            let text = try PortableSettings.export(from: defaults, passcode: passcode)
+            exportFile = PortableSettingsFile(try PortablePortSettings.write(into: text, ports: PortStore.load(defaults)))
+            exporting = true
+        } catch {
+            status = "Couldn’t prepare settings.toml."
+        }
+    }
+}
+
+private enum PortablePortSettings {
+    private static let profiles: [String: TncProfile] = [
+        "Simply(KISS)": .simplyKiss, "KISS": .kiss, "AGW": .agw, "TEXT": .tnc2,
+        "KWD700(KISS)": .kenwood, "AEA PK-88 (KISS)": .pk88
+    ]
+
+    private static func entries(_ table: TOMLTable) throws -> [TOMLTable] {
+        guard let value = table["ports"] else { return [] }
+        guard let array = value.array else { throw PortableSettings.Problem.field("ports") }
+        let entries = array.compactMap(\.table)
+        guard entries.count == array.count else { throw PortableSettings.Problem.field("ports") }
+        return entries
+    }
+
+    static func read(from template: String) throws -> [PortSetting] {
+        let root = try TOMLTable(string: template)
+        var ports: [PortSetting] = []
+        for entry in try entries(root) {
+            guard entry["transport"]?.string == "tcp",
+                  let profile = profiles[entry["protocol"]?.string ?? ""],
+                  (entry["agw_user"]?.string ?? "").isEmpty,
+                  (entry["agw_password"]?.string ?? "").isEmpty else { continue }
+            guard let name = entry["name"]?.string, !name.isEmpty,
+                  let endpoint = entry["endpoint"]?.string,
+                  let url = URLComponents(string: "tcp://" + endpoint), let host = url.host, !host.isEmpty,
+                  url.user == nil, url.password == nil, url.path.isEmpty, url.query == nil, url.fragment == nil,
+                  let number = url.port, (1...65535).contains(number) else {
+                throw PortableSettings.Problem.field("ports endpoint or name")
+            }
+            let channel = entry["channel"]?.int ?? 0
+            guard (0...15).contains(channel) else { throw PortableSettings.Problem.field("ports.channel") }
+            var port = PortSetting()
+            port.name = name
+            port.host = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+            port.port = number
+            port.profile = profile
+            port.channel = channel
+            port.enabled = false
+            port.transmit = profile != .tnc2 && (entry["transmit"]?.bool ?? true)
+            port.beacons = entry["beacon"]?.bool ?? true
+            port.path = entry["beacon_path"]?.string ?? port.path
+            ports.append(port)
+        }
+        return ports
+    }
+
+    static func apply(_ imported: [PortSetting]) {
+        var saved = PortStore.load()
+        for port in imported {
+            if let index = saved.firstIndex(where: { $0.name == port.name && $0.transport == .tcp }) {
+                var existing = saved[index]
+                existing.enabled = false
+                existing.host = port.host
+                existing.port = port.port
+                existing.profile = port.profile
+                existing.channel = port.channel
+                existing.transmit = port.transmit
+                existing.beacons = port.beacons
+                existing.path = port.path
+                saved[index] = existing
+            } else if !saved.contains(where: { $0.name == port.name }) {
+                saved.append(port)
+            }
+        }
+        PortStore.save(saved)
+    }
+
+    static func write(into text: String, ports: [PortSetting]) throws -> String {
+        let root = try TOMLTable(string: text)
+        var result = try entries(root)
+        for port in ports where port.transport == .tcp {
+            guard !port.name.isEmpty, !port.host.isEmpty, (1...65535).contains(port.port),
+                  let profile = profiles.first(where: { $0.value == port.profile })?.key else { continue }
+            let old = result.first(where: { $0["name"]?.string == port.name })
+            if let old, old["transport"]?.string != "tcp" { continue }
+            if let old, profiles[old["protocol"]?.string ?? ""] == nil { continue }
+            let entry = old ?? TOMLTable()
+            entry["name"] = port.name
+            entry["transport"] = "tcp"
+            entry["protocol"] = profile
+            let host = port.host.contains(":") && !port.host.hasPrefix("[") ? "[\(port.host)]" : port.host
+            entry["endpoint"] = "\(host):\(port.port)"
+            entry["channel"] = port.channel
+            entry["transmit"] = port.transmit
+            entry["beacon"] = port.beacons
+            entry["beacon_path"] = port.path
+            if old == nil {
+                entry["enabled"] = port.enabled
+                entry["rf_to_is"] = port.igateToInternet
+                entry["is_to_rf"] = port.igateToRadio
+                result.append(entry)
+            }
+        }
+        if root["ports"] != nil || !result.isEmpty {
+            root["ports"] = TOMLArray(result.map { $0 as TOMLValueConvertible })
+        }
+        return root.convert() + "\n"
+    }
+}

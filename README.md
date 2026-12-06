@@ -252,7 +252,7 @@ Use host `127.0.0.1` when the modem runs on the same Mac, or the modem computer'
 - **Setup → APRS-IS and history** offers an optional receive-only regional feed, plus restoration of recent archived positions. Archived positions age out by reception time.
 - **Connection settings** can load the callsign, APRS-IS endpoint and fixed coordinates from an APRSIS32 station XML file. Review the settings before connecting. **Imported layers** accepts local APRS .pos files.
 - The AEA PK-88 profile uses the Windows KISS startup sequence. Verify this profile on your hardware before air use.
-- The Apple edition uses native Apple settings and MapKit. The desktop TOML interchange, Windows network-adapter controls, and Windows executable updater remain desktop features.
+- **Setup → Portable settings** exchanges `settings.toml` with APRSERJ64 while keeping Apple’s native preferences and Keychain. See [Moving settings between Apple and Windows](docs/settings-interchange.md).
 
 ## Build on a Mac
 
