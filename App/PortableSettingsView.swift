@@ -68,7 +68,7 @@ struct PortableSettingsSection: View {
         } catch let problem as PortableSettings.Problem {
             status = problem.localizedDescription
         } catch {
-            status = "Couldn’t read settings.toml."
+t’t read settings.toml."
         }
     }
 
@@ -81,7 +81,7 @@ struct PortableSettingsSection: View {
             exportFile = PortableSettingsFile(try PortablePortSettings.write(into: text, ports: PortStore.load(defaults)))
             exporting = true
         } catch {
-            status = "Couldn’t prepare settings.toml."
+t’t prepare settings.toml."
         }
     }
 }
@@ -157,11 +157,13 @@ private enum PortablePortSettings {
         let root = try TOMLTable(string: text)
         var result = try entries(root)
         for port in ports where port.transport == .tcp {
-            guard !port.name.isEmpty, !port.host.isEmpty, (1...65535).contains(port.port),
+            guard !port.name.isEmpty, port.name.count <= 64, !port.host.isEmpty, (1...65535).contains(port.port),
                   let profile = profiles.first(where: { $0.value == port.profile })?.key else { continue }
             let old = result.first(where: { $0["name"]?.string == port.name })
             if let old, old["transport"]?.string != "tcp" { continue }
-            if let old, profiles[old["protocol"]?.string ?? ""] == nil { continue }
+            if let old, profiles[old["protocol"]?.string ?? ""] == nil
+                || !(old["agw_user"]?.string ?? "").isEmpty
+                || !(old["agw_password"]?.string ?? "").isEmpty { continue }
             let entry = old ?? TOMLTable()
             entry["name"] = port.name
             entry["transport"] = "tcp"
@@ -179,6 +181,7 @@ private enum PortablePortSettings {
                 result.append(entry)
             }
         }
+        guard result.count <= 32 else { throw PortableSettings.Problem.field("ports (maximum 32)") }
         if root["ports"] != nil || !result.isEmpty {
             root["ports"] = TOMLArray(result.map { $0 as TOMLValueConvertible })
         }

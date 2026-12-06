@@ -162,7 +162,10 @@ struct BeaconSections: View {
 
     var body: some View {
         Section {
-            Toggle("Beacon my position", isOn: $enabled)
+            Toggle("Beacon my position", isOn: Binding(get: { enabled }, set: { value in
+                UserDefaults.standard.removeObject(forKey: PortableSettings.importedBeaconKey)
+                enabled = value
+            }))
             LabeledContent("Status") {
                 Text(statusText).foregroundStyle(statusColor).multilineTextAlignment(.trailing)
             }

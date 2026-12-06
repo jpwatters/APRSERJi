@@ -175,6 +175,7 @@ enum PortStore {
 struct PortsSection: View {
     let core: AppleAprs
     @State private var ports: [PortSetting] = PortStore.load()
+    @AppStorage(PortStore.key) private var portData = Data()
     @State private var editing: PortSetting?
     @AppStorage("igatePassCalls") private var passCalls = ""
     @AppStorage("igatePassObjects") private var passObjects = ""
@@ -228,6 +229,7 @@ struct PortsSection: View {
         } footer: {
             Text("Dire Wolf listens for KISS on port 8001 and AGWPE on 8000; UZ7HO Sound Modem uses 8100 for KISS and 8000 for AGWPE. Transmitting on RF, digipeating and gating require a licensed operator; RF uses your callsign \(callsign.isEmpty ? "(enter it on the Map page)" : callsign).")
         }
+        .onChange(of: portData) { _, _ in ports = PortStore.load() }
         .sheet(item: $editing) { port in
             PortEditor(port: port, otherPorts: ports.filter { $0.id != port.id }, onSave: { saved in
                 if let index = ports.firstIndex(where: { $0.id == saved.id }) { ports[index] = saved } else { ports.append(saved) }

@@ -92,6 +92,20 @@ final class PortableSettingsTests: XCTestCase {
         }
     }
 
+    func testWindowsRadiusCanOverrideAppleExtension() throws {
+        let imported = try PortableSettings.load("""
+            [aprs]
+            radius_km = 120
+            [display]
+            restore_stations = false
+            [aprserji]
+            range_center_miles = 500
+            restore_station_minutes = 60
+            """)
+        XCTAssertEqual(imported.values["rangeCenterMiles"] as? Int, 75)
+        XCTAssertEqual(imported.values["restoreStationMinutes"] as? Int, 0)
+    }
+
     func testRejectsMalformedFilesAndInvalidSharedValuesBeforeApplying() throws {
         for text in [
             "[aprs\npasscode = 'private'",

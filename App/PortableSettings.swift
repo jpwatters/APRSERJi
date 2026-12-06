@@ -4,6 +4,7 @@ import TOMLKit
 /// The interchange file is a snapshot. Apple preferences remain in their existing stores.
 enum PortableSettings {
     static let maximumBytes = 2 * 1024 * 1024
+    static let importedBeaconKey = "portableImportedBeaconEnabled"
     private static let templateKey = "portableTOMLTemplate"
 
     struct Import {
@@ -164,7 +165,7 @@ enum PortableSettings {
                 values[field.preference] = try field.decode(entry)
             }
         }
-        if values["beaconEnabled"] == nil { values["portableImportedBeaconEnabled"] = false }
+        if values["beaconEnabled"] == nil { values[importedBeaconKey] = false }
         if let timestamp = values["stationDisplayClearedAtMillis"] as? Int {
             values["stationDisplayClearedAtMillis"] = Double(timestamp)
         }
@@ -175,15 +176,18 @@ enum PortableSettings {
         let autoConnect = try read(aprs, "connect_on_startup", "aprs.connect_on_startup") { $0.bool }
         if let autoConnect { values["aprsISDeliberatelyDisconnected"] = !autoConnect }
         let radius = try read(aprs, "radius_km", "aprs.radius_km") { $0.int.flatMap { (1...500).contains($0) ? $0 : nil } }
-        if let radius, values["rangeCenterMiles"] == nil {
-            values["rangeCenterMiles"] = max(1, Int((Double(radius) / 1.609344).rounded()))
+        if let radius {
+            let appleMiles = values["rangeCenterMiles"] as? Int
+            if appleMiles.map(desktopRadius) != radius {
+                values["rangeCenterMiles"] = max(1, Int((Double(radius) / 1.609344).rounded()))
+            }
         }
         let credential = try read(aprs, "passcode", "aprs.passcode") { $0.string }
         let passcode = credential.flatMap { $0.isEmpty || $0 == "-1" ? nil : $0 }
         if let passcode, !validPasscode(passcode) { throw Problem.field("aprs.passcode") }
         if credential != nil { values["enableSending"] = passcode != nil }
         if let enabled = values.removeValue(forKey: "beaconEnabled") as? Bool {
-            values["portableImportedBeaconEnabled"] = enabled
+            values[importedBeaconKey] = enabled
             values["beaconEnabled"] = false
         } else {
             values["beaconEnabled"] = false
@@ -201,7 +205,7 @@ enum PortableSettings {
             values["stationSort"] = label
         }
         if let shown = try read(display, "restore_stations", "display.restore_stations", decode: { $0.bool }),
-           values["restoreStationMinutes"] == nil {
+           !shown || values["restoreStationMinutes"] == nil {
             values["restoreStationMinutes"] = shown ? (values["viewMaxAgeMinutes"] as? Int ?? 60) : 0
         }
 
@@ -257,6 +261,10 @@ enum PortableSettings {
         value.utf8.count == 2 && value.utf8.allSatisfy { (33...126).contains($0) }
     }
 
+    private static func desktopRadius(_ miles: Int) -> Int {
+        min(500, Int((Double(min(1000, max(1, miles))) * 1.609344).rounded()))
+    }
+
     private static func validPasscode(_ value: String) -> Bool {
         (1...5).contains(value.utf8.count) && value.utf8.allSatisfy { (48...57).contains($0) }
     }
@@ -274,7 +282,7 @@ enum PortableSettings {
             // Lack of an Apple override preserves the source document, including optional desktop defaults.
             if defaults.object(forKey: field.preference) != nil || table[field.key] == nil {
                 if field.preference == "beaconEnabled",
-                   let imported = defaults.object(forKey: "portableImportedBeaconEnabled") as? Bool,
+                   let imported = defaults.object(forKey: importedBeaconKey) as? Bool,
                    !defaults.bool(forKey: "beaconEnabled"), table[field.key] != nil {
                     table[field.key] = imported
                 } else {
@@ -289,12 +297,12 @@ enum PortableSettings {
         aprs["passcode"] = passcode.flatMap { validPasscode($0) ? $0 : nil } ?? "-1"
         aprs["connect_on_startup"] = !defaults.bool(forKey: "aprsISDeliberatelyDisconnected")
         let miles = defaults.object(forKey: "rangeCenterMiles") as? Int ?? 500
-        let kilometers = Int((Double(min(1000, max(1, miles))) * 1.609344).rounded())
+        let kilometers = desktopRadius(miles)
         if let original = aprs["radius_km"]?.int,
            (1...500).contains(original), max(1, Int((Double(original) / 1.609344).rounded())) == miles {
             aprs["radius_km"] = original
         } else {
-            aprs["radius_km"] = min(500, kilometers)
+            aprs["radius_km"] = kilometers
         }
         if root["aprs"] == nil { root["aprs"] = aprs }
 
