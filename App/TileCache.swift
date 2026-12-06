@@ -138,10 +138,10 @@ final class TilePreloader: ObservableObject {
             minZoom: Int32(from), maxZoom: Int32(to))
     }
 
-    func start(_ preset: TilePreset, bands: [TileBand]) {
+    func start(_ preset: TilePreset, bands: [TileBand], center: CLLocationCoordinate2D) {
         let count = bands.reduce(Int64(0)) { $0 + $1.count }
         guard !busy, preset.allowsPreload, count > 0, count <= Int64(Self.maximumTiles) else { return }
-        let work = TilePlan.shared.tiles(bands: bands, limit: Int32(Self.maximumTiles))
+        let work = AppleTileCoverage.shared.centerOut(bands: bands, latitude: center.latitude, longitude: center.longitude)
             .map { (z: Int($0.z), x: Int($0.x), y: Int($0.y)) }
         busy = true
         done = 0
@@ -199,6 +199,7 @@ struct OfflineMapsSection: View {
     @ObservedObject private var loader = TilePreloader.shared
     @AppStorage("tilePreset") private var tilePreset: TilePreset = .project
     @State private var extraLevels = 3
+    @State private var radiusMiles = 0
     @AppStorage("tileBudgetMB") private var budget = 1024
 
     var body: some View {
@@ -211,16 +212,24 @@ struct OfflineMapsSection: View {
                 }
                 Button("Stop", role: .cancel) { loader.cancel() }
             } else if tilePreset.allowsPreload {
+                Picker("Coverage", selection: $radiusMiles) {
+                    Text("Visible map").tag(0)
+                    ForEach([5, 10, 25, 50, 100], id: \.self) { miles in
+                        Text("\(miles) mi from map center").tag(miles)
+                    }
+                }
                 let firstZoom = min(18, MapViewport.zoom)
                 let lastZoom = min(18, firstZoom + extraLevels)
                 Stepper("Zoom levels \(firstZoom)–\(lastZoom)",
                         value: $extraLevels, in: 0...6)
                 let bands = MapViewport.region.map {
-                    loader.plan(region: $0, from: firstZoom, to: lastZoom)
+                    if radiusMiles == 0 { return loader.plan(region: $0, from: firstZoom, to: lastZoom) }
+                    return AppleTileCoverage.shared.radius(latitude: $0.center.latitude, longitude: $0.center.longitude,
+                                                           miles: Double(radiusMiles), low: Int32(firstZoom), high: Int32(lastZoom))
                 } ?? []
                 let count = bands.reduce(Int64(0)) { $0 + $1.count }
-                Button("Download visible map area (\(count.formatted()) tiles)") {
-                    loader.start(tilePreset, bands: bands)
+                Button("Download map area (\(count.formatted()) tiles)") {
+                    if let region = MapViewport.region { loader.start(tilePreset, bands: bands, center: region.center) }
                 }
                 .disabled(count == 0 || count > Int64(TilePreloader.maximumTiles))
                 if count > Int64(TilePreloader.maximumTiles) {

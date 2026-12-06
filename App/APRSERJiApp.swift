@@ -200,6 +200,9 @@ private struct StationMap: View {
     @State private var focus: MapFocus?
     @State private var stationPath: [String] = []
     @AppStorage("stationDisplayClearedAtMillis") private var stationDisplayClearedAtMillis = 0.0
+    @AppStorage("restoreStationMinutes") private var restoreStationMinutes = 60
+    @State private var restoredStations: [StationDetail] = []
+    @State private var displayClock = Date()
     @State private var showMapControls = false
     @State private var calloutPoint: CGPoint?
     @State private var whoIsCallsign: String?
@@ -327,6 +330,10 @@ private struct StationMap: View {
             .onAppear {
                 if notify && !Tour.enabled { MessageNotifier.shared.requestAuthorization() }
             }
+            .task(id: restoreStationMinutes) {
+                let cached = (try? await core.recentArchivedStations(minutes: Int32(restoreStationMinutes))) ?? []
+                if !Task.isCancelled { restoredStations = cached }
+            }
             .sheet(isPresented: $showOfflineMaps) {
                 OfflineMapsView()
             }
@@ -383,7 +390,8 @@ private struct StationMap: View {
                                         valid: here != nil)
                     BeaconSync.apply(core: core, gps: gps)
                     PortStore.apply(core: core)
-                    ReportsSync.apply(core: core)
+                    if tick % 30 == 0 { displayClock = Date() }
+                    ReportsSync.apply(core: core, account: normalizedCallsign(callsign), internetRunning: model.running)
                     WeatherStation.shared.tick(core: core)
                     AnsrvrKeepalive.tick(core: core, account: station)
                     WatchAlerts.shared.tick(stations: model.stations, origin: origin.coordinate)
@@ -576,7 +584,7 @@ private struct StationMap: View {
      */
     @ViewBuilder private var stationBubble: some View {
         if let point = calloutPoint, let callsign = selectedStation,
-           let station = model.stations.first(where: { $0.callsign == callsign }) {
+           let station = displayedStations.first(where: { $0.callsign == callsign }) {
             GeometryReader { geo in
                 let half: CGFloat = 145
                 let x = min(max(point.x, half + 8), max(half + 8, geo.size.width - half - 8))
@@ -780,7 +788,12 @@ private struct StationMap: View {
     }
 
     private var displayedStations: [StationDetail] {
-        model.stations.filter { Double($0.heardAtMillis) > stationDisplayClearedAtMillis }
+        let live = Set(model.stations.map(\.callsign))
+        let cutoff = displayClock.addingTimeInterval(-Double(restoreStationMinutes) * 60)
+        let cached = restoreStationMinutes > 0
+            ? restoredStations.filter { !live.contains($0.callsign) && $0.heardAt >= cutoff }
+            : []
+        return (model.stations + cached).filter { Double($0.heardAtMillis) > stationDisplayClearedAtMillis }
     }
 
     private var mapStations: [StationDetail] {

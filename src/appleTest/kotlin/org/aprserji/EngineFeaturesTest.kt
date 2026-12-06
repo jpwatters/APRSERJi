@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package org.aprserji
 
+import kotlinx.datetime.toInstant
+
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -52,7 +55,13 @@ class EngineFeaturesTest {
     @Test
     fun readsWxnowText() {
         val input = WeatherInput()
-        assertTrue(input.text("Nov 24 2026 10:00\n272/010g006t069r010p030P020h61b10150", 0))
+        val text = "Nov 24 2026 10:00\n272/010g006t069r010p030P020h61b10150"
+        val zone = kotlinx.datetime.TimeZone.currentSystemDefault()
+        val stamp = zone.run {
+            kotlinx.datetime.LocalDateTime(2026, 11, 24, 10, 0).toInstant(this).toEpochMilliseconds()
+        }
+        assertTrue(input.text(text, stamp))
+        assertFalse(input.text(text, stamp + 901_000))
         val w = input.latest!!
         assertEquals(272, w.windDegrees)
         assertEquals(61, w.humidity)

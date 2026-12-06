@@ -88,6 +88,30 @@ class AppleAprs @Throws(Exception::class) constructor(path: String, private val 
     private var packetJob: Job? = null
     private val transportError = MutableStateFlow<String?>(null)
     private val activeClient = MutableStateFlow<AprsIsClient?>(null)
+    private val regionalFeed = MutableStateFlow<AprsIsClient?>(null)
+    private val regionalFeedInvalid = MutableStateFlow(false)
+
+    val regionalFeedState: String
+        get() = if (regionalFeedInvalid.value) "Check the callsign, endpoint and filter"
+        else regionalFeed.value?.state?.value?.name ?: "STOPPED"
+
+    fun configureRegionalFeed(enabled: Boolean, callsign: String, endpoint: String, filter: String) {
+        regionalFeed.getAndUpdate { null }?.stop()
+        regionalFeedInvalid.value = false
+        if (!enabled) return
+        val config = runCatching {
+            val server = AprsEndpoint.parse(endpoint.trim())
+            val subscription = filter.trim()
+            require(subscription.isNotEmpty() && subscription.length <= 256)
+            AprsIsConfig(callsign, host = server.host, port = server.port, latitude = 0.0, longitude = 0.0,
+                application = "APRSERJi", applicationVersion = applicationVersion,
+                filterMode = "custom", customFilter = subscription)
+        }.getOrElse {
+            regionalFeedInvalid.value = true
+            return
+        }
+        regionalFeed.value = AprsIsClient().also { it.start(config) }
+    }
     /** The callsign this station uses on the air and in chat, with or without APRS-IS. */
     private val account = MutableStateFlow<String?>(null)
     private val isAccount = MutableStateFlow<String?>(null)
@@ -327,7 +351,8 @@ class AppleAprs @Throws(Exception::class) constructor(path: String, private val 
     private fun publish() {
         val t = now()
         // A station heard both ways shows its newest report.
-        val merged = (activeClient.value?.stations?.value.orEmpty() + radioStations.snapshot(t))
+        val merged = (activeClient.value?.stations?.value.orEmpty()
+            + regionalFeed.value?.stations?.value.orEmpty() + radioStations.snapshot(t))
             .groupBy(AprsStation::callsign).values.map { copies -> copies.maxBy(AprsStation::heardAtMillis) }
         details.value = insights.details(merged, t)
         trackMap.value = insights.tracks()
@@ -533,6 +558,14 @@ class AppleAprs @Throws(Exception::class) constructor(path: String, private val 
     suspend fun archivedCallsigns(): List<String> = withContext(insightThread) {
         flushArchive()
         archive?.let { runCatching { it.callsigns() }.getOrNull() }.orEmpty()
+    }
+
+    /** Display-only startup snapshot, separate from live reception, alerts and routing. */
+    suspend fun recentArchivedStations(minutes: Int): List<StationDetail> = withContext(insightThread) {
+        if (minutes <= 0) return@withContext emptyList()
+        val cutoff = now() - minutes.coerceAtMost(1440) * 60_000L
+        val positions = runCatching { archive?.latestPositions(cutoff, 4000) }.getOrNull().orEmpty()
+        PacketInsights().details(positions)
     }
 
     /** A GPX track of the archived positions. */

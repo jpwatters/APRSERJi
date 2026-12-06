@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package org.aprserji
 
+import org.aprsfoundation.core.AprsStation
 import org.aprsfoundation.core.ChatSql
 
 /** A stored position with its motion, for history and exports. */
@@ -73,6 +74,17 @@ internal class StationArchive(private val sql: ChatSql) {
             HistoryPoint(it.text(0).toDouble(), it.text(1).toDouble(), it.number(2), optional(it, 3), optional(it, 4),
                 optional(it, 5), it.number(6) == 1L)
         }.asReversed()
+
+    fun latestPositions(sinceMillis: Long, limit: Int): List<AprsStation> =
+        sql.query(
+            "SELECT p.call,p.lat,p.lon,p.time,p.speed,p.course,p.alt FROM positions p " +
+                "WHERE p.time>=? AND p.rowid=(SELECT q.rowid FROM positions q " +
+                "WHERE q.call=p.call ORDER BY q.time DESC,q.rowid DESC LIMIT 1) ORDER BY p.time DESC LIMIT ?",
+            listOf(sinceMillis, limit.toLong())
+        ) {
+            AprsStation(it.text(0), it.text(1).toDouble(), it.text(2).toDouble(), '/', '>',
+                "Last archived position", it.number(3), optional(it, 5), optional(it, 4), optional(it, 6))
+        }
 
     fun telemetry(call: String, sinceMillis: Long, limit: Int): List<TelemetryPoint> =
         sql.query("SELECT time,seq,a1,a2,a3,a4,a5,bits FROM telemetry WHERE call=? AND time>=? ORDER BY time DESC LIMIT ?",

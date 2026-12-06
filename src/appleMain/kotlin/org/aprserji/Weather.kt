@@ -99,6 +99,16 @@ class WeatherInput {
      * "272/010g006t069r010p030P020h61b10150") or Peet Bros Ultimeter data ($ULTW…, !!…).
      */
     fun text(text: String, nowMillis: Long): Boolean {
+        val dated = runCatching {
+            org.aprsfoundation.core.WxNow.decode("WX", text, nowMillis, 900,
+                kotlinx.datetime.TimeZone.currentSystemDefault().id)
+        }.getOrElse { return false }
+        if (dated != null) {
+            latest = LocalWeather("wxnow.txt", dated.time, dated.temperatureC, dated.humidity, dated.pressureHpa,
+                dated.windDegrees, dated.windKph?.div(3.6), dated.gustKph?.div(3.6),
+                dated.rainHourMm, dated.rainDayMm, dated.rainMidnightMm, null)
+            return true
+        }
         for (raw in text.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
             UltimeterWeather.decode("WX", raw, nowMillis)?.let { w ->
                 latest = LocalWeather("Ultimeter", nowMillis, w.temperatureC, w.humidity, w.pressureHpa, w.windDegrees,

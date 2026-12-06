@@ -248,6 +248,10 @@ struct ServicesSections: View {
     @AppStorage("syslogHost") private var syslogHost = ""
     @AppStorage("syslogPort") private var syslogPort = 514
     @AppStorage("archiveDays") private var archiveDays = 30
+    @AppStorage("restoreStationMinutes") private var restoreStationMinutes = 60
+    @AppStorage("regionalFeedEnabled") private var regionalFeedEnabled = false
+    @AppStorage("regionalFeedEndpoint") private var regionalFeedEndpoint = ""
+    @AppStorage("regionalFeedFilter") private var regionalFeedFilter = ""
 
     var body: some View {
         Section {
@@ -272,6 +276,16 @@ struct ServicesSections: View {
 
         Section {
             TextField("Backup servers (host:port, comma separated)", text: $backupServers)
+            Toggle("Receive a regional APRS-IS feed", isOn: $regionalFeedEnabled)
+            if regionalFeedEnabled {
+                TextField("Feed server (host:port)", text: $regionalFeedEndpoint)
+                TextField("Feed filter (e.g. r/40/-90/100)", text: $regionalFeedFilter)
+                LabeledContent("Receive-only feed", value: core.regionalFeedState)
+            }
+            Picker("Restore recent stations", selection: $restoreStationMinutes) {
+                Text("Off").tag(0)
+                ForEach([15, 30, 60, 120, 360], id: \.self) { Text("\($0) min").tag($0) }
+            }
             Picker("Keep station history", selection: $archiveDays) {
                 ForEach([1, 7, 30, 90, 365], id: \.self) { Text($0 == 1 ? "1 day" : "\($0) days").tag($0) }
             }
