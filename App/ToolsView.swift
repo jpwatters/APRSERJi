@@ -648,10 +648,10 @@ struct ImportedLayersView: View {
     var body: some View {
         List {
             Section {
-                Button("Import GPX or OSM file…") { importing = true }
+                Button("Import GPX, OSM or APRS .pos file…") { importing = true }
                 if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
             } footer: {
-                Text("GPX tracks, routes and waypoints, or OpenStreetMap XML ways (trails, roads, boundaries) are drawn over the map and kept until you remove them.")
+                Text("GPX tracks, routes and waypoints, OpenStreetMap XML ways, or APRS .pos waypoints are drawn over the map and kept until you remove them.")
             }
             Section("Layers") {
                 ForEach($extras.layers) { $layer in
@@ -666,12 +666,38 @@ struct ImportedLayersView: View {
             }
         }
         .navigationTitle("Imported layers")
-        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "gpx") ?? .xml, UTType(filenameExtension: "osm") ?? .xml, .xml],
+        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "gpx") ?? .xml, UTType(filenameExtension: "osm") ?? .xml, UTType(filenameExtension: "pos") ?? .data, .xml],
                       allowsMultipleSelection: true) { result in
             guard case let .success(urls) = result else { return }
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
+                if url.pathExtension.lowercased() == "pos" {
+                    do {
+                        let maxBytes = 20_000_000
+                        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                        guard size > 0, size <= maxBytes,
+                              let text = String(data: try Data(contentsOf: url), encoding: .utf8) else {
+                            problem = "Choose a UTF-8 APRS .pos file of up to 20 MB."
+                            continue
+                        }
+                        let report = try ApplePositionFiles.shared.read(text: text)
+                        guard !report.points.isEmpty else {
+                            problem = report.problems.first ?? "No APRS positions found."
+                            continue
+                        }
+                        let waypoints = report.points.map {
+                            ImportedLayer.Waypoint(name: $0.callsign, latitude: $0.latitude, longitude: $0.longitude)
+                        }
+                        extras.layers.append(ImportedLayer(name: url.deletingPathExtension().lastPathComponent, waypoints: waypoints))
+                        problem = report.invalidEntries > 0
+                            ? "Skipped \(report.invalidEntries) malformed rows. \(report.problems.first ?? "")"
+                            : nil
+                    } catch {
+                        problem = "Couldn’t import \(url.lastPathComponent)."
+                    }
+                    continue
+                }
                 guard let data = try? Data(contentsOf: url), data.count < 60_000_000,
                       let layer = LayerParser.parse(data, name: url.deletingPathExtension().lastPathComponent) else {
                     problem = "\(url.lastPathComponent) has no tracks, routes, waypoints or ways."

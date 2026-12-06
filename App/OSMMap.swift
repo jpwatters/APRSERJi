@@ -326,7 +326,7 @@ struct OSMMap: NativeMapRepresentable {
             mapView = map
             updateReference(on: map)
             updateStations(on: map)
-            if appliedLabels != parent.layers.labels {
+            if appliedLabels != parent.layers.labels || previousSelection != parent.selectedStation {
                 appliedLabels = parent.layers.labels
                 for case let marker as StationAnnotation in map.annotations {
                     guard let view = map.view(for: marker) as? MKMarkerAnnotationView else { continue }
@@ -861,8 +861,10 @@ struct OSMMap: NativeMapRepresentable {
 
         /** Shows the callsign (and, for "Callsign and details", the summary line) under a station marker. */
         private func applyLabels(to view: MKMarkerAnnotationView) {
-            view.titleVisibility = parent.layers.labels == .off ? .hidden : .visible
-            view.subtitleVisibility = parent.layers.labels == .full ? .visible : .hidden
+            let station = view.annotation as? StationAnnotation
+            let priority = station?.watched == true || (station != nil && station?.callsign == parent.selectedStation)
+            view.titleVisibility = parent.layers.labels == .off ? .hidden : (priority ? .visible : .adaptive)
+            view.subtitleVisibility = parent.layers.labels == .full ? (priority ? .visible : .adaptive) : .hidden
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
