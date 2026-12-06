@@ -256,15 +256,15 @@ xcodegen generate
 open APRSERJi.xcodeproj
 ```
 
-Run `xcodegen generate` again after adding files, and the Gradle step after changing Kotlin code. The build reads the shared core directly from the pinned submodule. To pick up KJ4DXK's changes: `git remote add upstream https://github.com/kj4dxk/APRSERJi.git`, then `git fetch upstream && git merge upstream/main && git submodule update --init --recursive`.
+Run `xcodegen generate` again after adding files, and the Gradle step after changing Kotlin code. The build reads the shared core directly from the pinned submodule.
 
-**Signing.** `project.yml` signs with team `7Q943H255L` and bundle ID `com.kc9kko.APRSERJi`, and gives the Mac app a `keychain-access-groups` entitlement so the saved passcode is never re-prompted. To build under your own Apple developer account, change `DEVELOPMENT_TEAM` and both `PRODUCT_BUNDLE_IDENTIFIER` values (and the entitlement's bundle ID) in `project.yml`, then run `xcodegen generate`.
+**Signing.** Select your own Apple development team in Xcode for local device builds. If needed, update the app and Watch bundle identifiers, the Watch companion reference, and the Mac keychain access group together in project.yml.
 
 - **Mac**: select the **APRSERJi-macOS** scheme and **My Mac**, then **Run**. Targets macOS 14 or later.
 - **iPhone or iPad Simulator**: select **APRSERJi-iOS** and a simulator, then **Run**.
 - **Your own iPhone or iPad** (iOS/iPadOS 17 or later): connect it, select it as the run destination, enable **Developer Mode** when prompted (Settings ▸ Privacy & Security), then **Run**. With a free Personal Team the install expires after seven days. [Apple's guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 
-APRSERJi is available as source code only; there is no App Store or TestFlight build.
+The [GitHub releases page](https://github.com/kj4dxk/APRSERJi/releases) hosts macOS previews. Physical iPhone, iPad and Watch installs require signing in Xcode.
 
 ## Data sources
 

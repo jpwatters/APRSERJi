@@ -196,6 +196,7 @@ private struct StationMap: View {
     @State private var center = StationMap.savedCenter()
     @State private var focus: MapFocus?
     @State private var stationPath: [String] = []
+    @AppStorage("stationDisplayClearedAtMillis") private var stationDisplayClearedAtMillis = 0.0
     @State private var showMapControls = false
     @State private var calloutPoint: CGPoint?
     @State private var whoIsCallsign: String?
@@ -272,7 +273,7 @@ private struct StationMap: View {
                     stationMap
                         .tabItem { Label("Map", systemImage: "map") }
                         .tag(0)
-                    StationListView(stations: model.stations, origin: origin.coordinate, originLabel: origin.label,
+                    StationListView(stations: displayedStations, origin: origin.coordinate, originLabel: origin.label,
                                     connected: model.running,
                                     onMessage: { openChat(with: $0) },
                                     onShowOnMap: { station in
@@ -608,6 +609,12 @@ private struct StationMap: View {
                     }
                     Divider()
                     Button("MultiTrack…") { showMultiTrack = true }
+                    Button("Clear received stations and objects") {
+                        stationDisplayClearedAtMillis = Date().timeIntervalSince1970 * 1000
+                        selectedStation = nil
+                        stationPath = []
+                    }
+                    .help("Hide older reports from the map and station list while retaining their history.")
                     Toggle("Weather radar", isOn: Binding(get: { radarOpacity > 0 }, set: { radarOpacity = $0 ? 0.5 : 0 }))
                 } label: {
                     Image(systemName: "location.magnifyingglass")
@@ -743,11 +750,15 @@ private struct StationMap: View {
                    hideInfrastructure: viewHideInfrastructure, watched: watchCalls, only: viewOnly)
     }
 
+    private var displayedStations: [StationDetail] {
+        model.stations.filter { Double($0.heardAtMillis) > stationDisplayClearedAtMillis }
+    }
+
     private var mapStations: [StationDetail] {
         let filter = viewFilter
         let here = origin.coordinate
         let now = Date()
-        return model.stations.filter { filter.includes($0, origin: here, now: now) }
+        return displayedStations.filter { filter.includes($0, origin: here, now: now) }
     }
 
     /** Distances in the station list are measured from your GPS fix, else the map center. */

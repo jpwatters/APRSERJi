@@ -45,7 +45,7 @@ targets:
           subpath: $(CONTENTS_FOLDER_PATH)/Watch
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kj4dxk.APRSERJi
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: APRSERJi
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
@@ -73,7 +73,7 @@ targets:
         com.apple.security.personal-information.location: true
         # Gives the app its own data-protection keychain group, so the passcode needs no approval prompt.
         keychain-access-groups:
-          - $(AppIdentifierPrefix)com.kj4dxk.APRSERJi
+          - $(AppIdentifierPrefix)org.aprserji.app
     sources: [App]
     dependencies:
       - sdk: libsqlite3.tbd
@@ -81,7 +81,7 @@ targets:
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kj4dxk.APRSERJi
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: APRSERJi
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
@@ -95,13 +95,13 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDisplayName: APRSERJi
         WKApplication: true
-        WKCompanionAppBundleIdentifier: com.kj4dxk.APRSERJi
+        WKCompanionAppBundleIdentifier: org.aprserji.app
         WKRunsIndependentlyOfCompanionApp: false
         NSLocationWhenInUseUsageDescription: APRSERJi uses your Watch's location for Beacon now, so the iPhone can send your position even when it has no recent fix.
     sources: [Watch, WatchShared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kj4dxk.APRSERJi.watchkitapp
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app.watchkitapp
         PRODUCT_NAME: APRSERJi-Watch
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
