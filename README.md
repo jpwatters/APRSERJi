@@ -244,6 +244,16 @@ Looks up a station's license holder, class and expiration via callook.info, then
 
 Use host `127.0.0.1` when the modem runs on the same Mac, or the modem computer's address from an iPhone or iPad (iOS asks for local network access). Dire Wolf advertises itself on the network, so **Find network KISS TNCs** fills in its address. Transmitting on RF, digipeating and gating require a licensed operator.
 
+## APRSERJ64 features on Apple
+
+- **Setup** can find sections by name or feature. Open the map tools menu for offline maps, update checks and About. About links can be visited, copied or shared.
+- **Messages → Groups** opens HOTG or the ANSRVR commands. Joining is explicit and uses the existing message outbox.
+- **Offline maps** can download the visible area or a radius around map center. Downloads start near the center at each zoom level and respect provider limits.
+- **Setup → APRS-IS and history** offers an optional receive-only regional feed, plus restoration of recent archived positions. Archived positions age out by reception time.
+- **Connection settings** can load the callsign, APRS-IS endpoint and fixed coordinates from an APRSIS32 station XML file. Review the settings before connecting. **Imported layers** accepts local APRS .pos files.
+- The AEA PK-88 profile uses the Windows KISS startup sequence. Verify this profile on your hardware before air use.
+- The Apple edition uses native Apple settings and MapKit. The desktop TOML interchange, Windows network-adapter controls, and Windows executable updater remain desktop features.
+
 ## Build on a Mac
 
 Use macOS Tahoe 26.2 or later with Xcode 26.4 or later, JDK 17 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).

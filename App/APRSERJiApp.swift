@@ -1,6 +1,7 @@
 import AprsCore
 import MapKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main
 @MainActor
@@ -218,6 +219,8 @@ private struct StationMap: View {
     @AppStorage("aprsISDeliberatelyDisconnected") private var deliberatelyDisconnected = false
     @State private var autoConnectAt: Date?
     @State private var releasePage: ReleasePage?
+    @State private var importingLegacyStation = false
+    @State private var legacyImportStatus: String?
     /** Seconds left when the countdown was paused; nil while it runs or when there is none. */
     @State private var autoConnectPaused: TimeInterval?
     @State private var autoConnectChecked = false
@@ -445,6 +448,32 @@ private struct StationMap: View {
                 if phase == .active { startBeaconGPSIfNeeded() }
                 if phase == .active && tab == 1 { clearUnread() }
             }
+            .fileImporter(isPresented: $importingLegacyStation, allowedContentTypes: [.xml]) { result in
+                guard !model.running else { return }
+                do {
+                    let profile = try LegacyStationProfile.read(result.get())
+                    cancelAutoConnect()
+                    deliberatelyDisconnected = true
+                    callsign = profile.callsign
+                    enableSending = !profile.passcode.isEmpty
+                    passcode = profile.passcode
+                    if let endpoint = profile.endpoint {
+                        server = endpoint.host
+                        port = String(endpoint.port)
+                    }
+                    if let location = profile.coordinates {
+                        UserDefaults.standard.set(String(location.latitude), forKey: "beaconLatitude")
+                        UserDefaults.standard.set(String(location.longitude), forKey: "beaconLongitude")
+                        UserDefaults.standard.set(location.altitude.map { String($0) } ?? "", forKey: "fixedAltitudeMeters")
+                        followGPS = false
+                        center = CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
+                        focus = MapFocus(callsign: "", coordinate: center)
+                    }
+                    legacyImportStatus = "Station settings loaded. Review them before connecting."
+                } catch {
+                    legacyImportStatus = error.localizedDescription
+                }
+            }
             .alert("Check connection settings", isPresented: $validationError) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -517,6 +546,11 @@ private struct StationMap: View {
                 if !enableSending && !model.running {
                     Text("Receive only").foregroundStyle(.secondary)
                 }
+            }
+            Button("Import APRSIS32 station profile…") { importingLegacyStation = true }
+                .disabled(model.running)
+            if let legacyImportStatus {
+                Text(legacyImportStatus).font(.caption).foregroundStyle(.secondary)
             }
             autoConnectNotice
             if let reply = model.loginReply {
