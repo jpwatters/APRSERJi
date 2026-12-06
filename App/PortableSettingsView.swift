@@ -68,7 +68,7 @@ struct PortableSettingsSection: View {
         } catch let problem as PortableSettings.Problem {
             status = problem.localizedDescription
         } catch {
-t’t read settings.toml."
+            status = "Unable to read settings.toml."
         }
     }
 
@@ -81,7 +81,7 @@ t’t read settings.toml."
             exportFile = PortableSettingsFile(try PortablePortSettings.write(into: text, ports: PortStore.load(defaults)))
             exporting = true
         } catch {
-t’t prepare settings.toml."
+            status = (error as? PortableSettings.Problem)?.localizedDescription ?? "Unable to prepare settings.toml."
         }
     }
 }
