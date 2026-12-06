@@ -23,8 +23,6 @@ struct ChatView: View {
         let account: String
         let peer: String
         let revision: Int64
-    let onAnnouncements: () -> Void
-    let onHotg: () -> Void
     }
 
     private var peer: String { normalizedCallsign(recipient) }
@@ -100,7 +98,7 @@ struct ChatView: View {
             Text(bytes > 67 && valid
                  ? "\(bytes) bytes · \(AprsMessages.shared.split(text: draft).count) numbered parts"
                  : "\(bytes) of 67 bytes per packet")
-                .font(.caption2).foregroundStyle(valid ? .secondary : .red)
+                .font(.caption2).foregroundStyle(valid ? Color.secondary : Color.red)
             if let message = problem ?? transportError {
                 Text(message).font(.caption).foregroundStyle(.red)
             }
