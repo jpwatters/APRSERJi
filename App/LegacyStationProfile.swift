@@ -1,11 +1,15 @@
 import AprsCore
 import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
 
 struct LegacyStationProfile {
     let callsign: String
     let passcode: String
     let endpoint: (host: String, port: Int)?
     let coordinates: (latitude: Double, longitude: Double, altitude: Double?)?
+    /** Messaging (Enable sending) was on in a saved APRSERJi station profile; its passcode stays in settings.toml. */
+    var messaging = false
 
     enum ImportError: LocalizedError {
         case file, callsign, endpoint, passcode
@@ -61,13 +65,46 @@ struct LegacyStationProfile {
             let altitude = Double(fields["Altitude"] ?? "")
             coordinates = (latitude, longitude, altitude.flatMap { $0.isFinite ? $0 : nil })
         }
-        return Self(callsign: call, passcode: receiveOnly ? "" : password, endpoint: endpoint, coordinates: coordinates)
+        var profile = Self(callsign: call, passcode: receiveOnly ? "" : password, endpoint: endpoint, coordinates: coordinates)
+        profile.messaging = fields["APRSERJi.Messaging"] == "1"
+        return profile
+    }
+
+    /**
+     An APRSERJi station profile: the callsign, APRS-IS server and fixed position in APRSIS32's configuration
+     format (an APRSISCE document), which this app and APRSIS32 both read. The passcode is never written: it
+     stays in settings.toml, and the file only notes whether messaging was on (APRSERJi.Messaging).
+     */
+    static func xml(callsign: String, host: String, port: Int, messaging: Bool,
+                    coordinates: (latitude: Double, longitude: Double, altitude: Double?)?) -> Data {
+        func esc(_ text: String) -> String {
+            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+        }
+        var lines = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+                     "<!-- APRSERJi station profile, saved \(ISO8601DateFormatter().string(from: Date())) -->",
+                     "<APRSISCE>",
+                     "<CallSign>\(esc(callsign))</CallSign>",
+                     "<Password>-1</Password>",
+                     "<APRSERJi.Messaging>\(messaging ? 1 : 0)</APRSERJi.Messaging>"]
+        if !host.isEmpty {
+            let shown = host.contains(":") ? "[\(host)]" : host
+            lines.append("<APRSISPort>\(esc(shown)):\(port)</APRSISPort>")
+        }
+        if let c = coordinates {
+            lines.append("<Latitude>\(String(format: "%.6f", c.latitude))</Latitude>")
+            lines.append("<Longitude>\(String(format: "%.6f", c.longitude))</Longitude>")
+            if let altitude = c.altitude, altitude.isFinite { lines.append("<Altitude>\(altitude)</Altitude>") }
+        }
+        lines.append("</APRSISCE>")
+        return Data((lines.joined(separator: "\n") + "\n").utf8)
     }
 
     private final class Reader: NSObject, XMLParserDelegate {
         var root = ""
         var fields: [String: String] = [:]
-        private let names: Set<String> = ["CallSign", "Password", "APRSIS.XmitEnabled", "APRSISPort", "Latitude", "Longitude", "Altitude"]
+        private let names: Set<String> = ["CallSign", "Password", "APRSIS.XmitEnabled", "APRSISPort", "Latitude", "Longitude",
+                                          "Altitude", "APRSERJi.Messaging"]
         private var depth = 0
         private var value = ""
 
@@ -88,5 +125,18 @@ struct LegacyStationProfile {
             }
             depth -= 1
         }
+    }
+}
+
+/** The station profile file handed to the save panel. */
+struct StationProfileFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.xml] }
+    var data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }

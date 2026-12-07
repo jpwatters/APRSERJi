@@ -215,6 +215,7 @@ private struct StationMap: View {
     /** Height of the map settings, so their scroll view is no taller than they are. */
     @State private var mapControlsHeight: CGFloat = 0
     @State private var calloutPoint: CGPoint?
+    @State private var mapGroup: MapGroup?
     @State private var whoIsCallsign: String?
     @ObservedObject private var warnings = NWSWarnings.shared
     @AppStorage("layerTracks") private var layerTracks = true
@@ -230,6 +231,8 @@ private struct StationMap: View {
     @State private var releasePage: ReleasePage?
     @State private var importingLegacyStation = false
     @State private var legacyImportStatus: String?
+    @State private var savingStationProfile = false
+    @State private var stationProfile = StationProfileFile(data: Data())
     /** Seconds left when the countdown was paused; nil while it runs or when there is none. */
     @State private var autoConnectPaused: TimeInterval?
     @State private var autoConnectChecked = false
@@ -288,10 +291,10 @@ private struct StationMap: View {
 
     var body: some View {
         if let core = model.core {
-            VStack(spacing: showsConnectionAboveTabs ? 12 : 0) {
-                // On the Map tab the settings move into the map's floating panel so the map fills the window.
-                // On iPhone and iPad they stay there: above the other tabs they took up much of the screen.
-                if showsConnectionAboveTabs { connectionSettings }
+            VStack(spacing: 0) {
+                // Above the other tabs only Connect/Disconnect and the status; the callsign, server, port,
+                // messaging and station profiles are on the Settings tab, and the Map tab has its own panel.
+                if tab != 0 && tab != 6 { connectionBar.padding([.horizontal, .top], 12).padding(.bottom, 8) }
                 TabView(selection: $tab) {
                     stationMap
                         .tabItem { Label("Map", systemImage: "map") }
@@ -321,6 +324,9 @@ private struct StationMap: View {
                         .tabItem { Label("Bulletins", systemImage: "megaphone") }
                         .badge(warnings.atLocation.count)
                         .tag(4)
+                    ScrollView { connectionSettings.frame(maxWidth: 640, alignment: .leading) }
+                        .tabItem { Label("Settings", systemImage: "person.crop.circle") }
+                        .tag(6)
                     SetupView(core: core, mapCenter: center, gps: gps, releasePage: $releasePage,
                               disconnected: !model.running, onPortableImport: applyPortableSettings)
                         .tabItem { Label("Setup", systemImage: "gearshape") }
@@ -459,6 +465,13 @@ private struct StationMap: View {
                 if phase == .active { startBeaconGPSIfNeeded() }
                 if phase == .active && tab == 1 { clearUnread() }
             }
+            .fileExporter(isPresented: $savingStationProfile, document: stationProfile, contentType: .xml,
+                          defaultFilename: "\(normalizedCallsign(callsign).isEmpty ? "APRSERJi" : normalizedCallsign(callsign)) station profile.xml") { result in
+                switch result {
+                case .success: legacyImportStatus = "Station profile saved. Import it here or in APRSIS32 to load it."
+                case .failure(let error): legacyImportStatus = "Couldn't save the station profile: \(error.localizedDescription)"
+                }
+            }
             .fileImporter(isPresented: $importingLegacyStation, allowedContentTypes: [.xml]) { result in
                 guard !model.running else { return }
                 do {
@@ -466,7 +479,7 @@ private struct StationMap: View {
                     cancelAutoConnect()
                     deliberatelyDisconnected = true
                     callsign = profile.callsign
-                    enableSending = !profile.passcode.isEmpty
+                    enableSending = !profile.passcode.isEmpty || profile.messaging
                     passcode = profile.passcode
                     if let endpoint = profile.endpoint {
                         server = endpoint.host
@@ -501,15 +514,33 @@ private struct StationMap: View {
         }
     }
 
-    /** The Mac shows the connection settings above every tab but Map; iPhone and iPad only in the map's panel. */
-    private var showsConnectionAboveTabs: Bool {
-        #if os(macOS)
-        return tab != 0
-        #else
-        return false
-        #endif
+    /** Connect or Disconnect with the status: above the tabs, in the map's panel and on the Settings tab. */
+    private var connectionBar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Button(model.running ? "Disconnect" : "Connect") {
+                    cancelAutoConnect()
+                    if model.running {
+                        deliberatelyDisconnected = true
+                        model.disconnect()
+                    } else {
+                        connect()
+                    }
+                }
+                Text(model.status).accessibilityIdentifier("connectionStatus")
+                if model.running {
+                    Text(coverageText).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !enableSending && !model.running {
+                    Text("Receive only").foregroundStyle(.secondary)
+                }
+            }
+            autoConnectNotice
+        }
     }
 
+    /** The callsign, server, port, messaging and passcode, the connect row and the station profiles (Settings tab). */
     private var connectionSettings: some View {
         VStack(spacing: 10) {
             Grid(alignment: .leading) {
@@ -564,31 +595,14 @@ private struct StationMap: View {
             .textFieldStyle(.roundedBorder)
             .disabled(model.running)
 
-            HStack {
-                Button(model.running ? "Disconnect" : "Connect") {
-                    cancelAutoConnect()
-                    if model.running {
-                        deliberatelyDisconnected = true
-                        model.disconnect()
-                    } else {
-                        connect()
-                    }
-                }
-                Text(model.status).accessibilityIdentifier("connectionStatus")
-                if model.running {
-                    Text(coverageText).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if !enableSending && !model.running {
-                    Text("Receive only").foregroundStyle(.secondary)
-                }
-            }
+            connectionBar
+            Divider()
+            Button("Save APRSERJi station profile…") { exportStationProfile() }
             Button("Import APRSIS32 station profile…") { importingLegacyStation = true }
                 .disabled(model.running)
             if let legacyImportStatus {
                 Text(legacyImportStatus).font(.caption).foregroundStyle(.secondary)
             }
-            autoConnectNotice
             if let reply = model.loginReply {
                 let unverified = reply.localizedCaseInsensitiveContains("unverified")
                 Text(unverified && enableSending
@@ -612,11 +626,12 @@ private struct StationMap: View {
                    tab = 2
                },
                onMessage: { openChat(with: $0) },
-               center: $center, selectedStation: $selectedStation, calloutPoint: $calloutPoint,
+               center: $center, selectedStation: $selectedStation, calloutPoint: $calloutPoint, group: $mapGroup,
                onAboutPlace: { aboutPlace = PlaceQuery(coordinate: $0) }, zoom: mapZoom,
                tileTemplate: tilePreset == .custom ? customTileURL : nil,
                tileNetworkAllowed: mapOnlineEnabled && !offlineTilesOnly)
             .overlay { stationBubble }
+            .overlay { groupList }
             .sheet(item: $aboutPlace) { PlaceInfoView(query: $0) }
             .overlay(alignment: .bottomTrailing) { MapCredits(custom: tilePreset == .custom) }
             .overlay(alignment: .top) { mapOverlay }
@@ -684,6 +699,90 @@ private struct StationMap: View {
                 }
             }
         }
+    }
+
+    /** The stations in a group marker the user clicked: pick one for its bubble, or zoom in to separate them. */
+    @ViewBuilder private var groupList: some View {
+        if let group = mapGroup {
+            GeometryReader { geo in
+                let half: CGFloat = 130
+                let x = min(max(group.point.x, half + 8), max(half + 8, geo.size.width - half - 8))
+                let above = group.point.y > 300
+                let list = CalloutBubble(pointsDown: above, pointerOffset: group.point.x - x) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(group.stations.count == 1 ? "1 station" : "\(group.stations.count) stations").font(.headline)
+                            Spacer()
+                            Button {
+                                let coordinates = group.coordinates
+                                mapGroup = nil
+                                zoomToFit(coordinates)
+                            } label: { Image(systemName: "plus.magnifyingglass") }
+                            .buttonStyle(.borderless)
+                            .help("Zoom in to show these stations (or click the group)")
+                            Button { mapGroup = nil } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .help("Close")
+                        }
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(group.stations) { station in
+                                    Button {
+                                        mapGroup = nil
+                                        followGPS = false
+                                        if station.callsign.isEmpty {
+                                            // My location: zoom in close enough that it shows on its own.
+                                            focus = MapFocus(callsign: "", coordinate: station.coordinate, meters: 800)
+                                        } else {
+                                            selectedStation = station.callsign
+                                            focus = MapFocus(callsign: station.callsign, coordinate: station.coordinate)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            Image(systemName: station.image)
+                                                .frame(width: 18)
+                                                .foregroundStyle(station.watched ? Color.yellow
+                                                                 : station.callsign.isEmpty ? Color.blue : Color.accentColor)
+                                            Text(station.title).lineLimit(1)
+                                            Spacer(minLength: 0)
+                                        }
+                                        .contentShape(Rectangle())
+                                        .padding(.vertical, 3)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .frame(maxHeight: 220)
+                    }
+                    .frame(width: 2 * half - 20)
+                }
+                .fixedSize()
+                if above {
+                    list.frame(width: geo.size.width, height: max(0, group.point.y - 40), alignment: .bottom)
+                        .offset(x: x - geo.size.width / 2)
+                } else {
+                    list.frame(width: geo.size.width, alignment: .top)
+                        .offset(x: x - geo.size.width / 2, y: group.point.y + 6)
+                }
+            }
+        }
+    }
+
+    /** Zooms the map to fit these positions, with some room around them. */
+    private func zoomToFit(_ coordinates: [CLLocationCoordinate2D]) {
+        guard let first = coordinates.first else { return }
+        var south = first.latitude, north = first.latitude, west = first.longitude, east = first.longitude
+        for c in coordinates {
+            south = min(south, c.latitude); north = max(north, c.latitude)
+            west = min(west, c.longitude); east = max(east, c.longitude)
+        }
+        let middle = CLLocationCoordinate2D(latitude: (south + north) / 2, longitude: (west + east) / 2)
+        let meters = max(300, Geo.distance(CLLocationCoordinate2D(latitude: south, longitude: west),
+                                           CLLocationCoordinate2D(latitude: north, longitude: east)) * 1.4)
+        followGPS = false
+        focus = MapFocus(callsign: "", coordinate: middle, meters: meters)
     }
 
     /** A slim status bar floating over the map; the full controls open as a panel beneath it. */
@@ -766,7 +865,7 @@ private struct StationMap: View {
 
     private var mapControls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            connectionSettings.padding(.horizontal, -16).padding(.top, -16)
+            connectionBar
             Divider()
             HStack {
                 Picker("Tiles", selection: $tilePreset) {
@@ -1148,6 +1247,18 @@ private struct StationMap: View {
             autoConnectPaused = max(1, due.timeIntervalSinceNow)
             autoConnectAt = nil
         }
+    }
+
+    /** Writes the station's callsign, server, messaging choice and fixed position as an APRSIS32-style profile. */
+    private func exportStationProfile() {
+        let d = UserDefaults.standard
+        let fixed = BeaconSync.fixedCoordinate(d)
+        let altitude = Double((d.string(forKey: "fixedAltitudeMeters") ?? "").trimmingCharacters(in: .whitespaces))
+        stationProfile = StationProfileFile(data: LegacyStationProfile.xml(
+            callsign: normalizedCallsign(callsign), host: server.trimmingCharacters(in: .whitespaces),
+            port: Int(port.trimmingCharacters(in: .whitespaces)) ?? 14580, messaging: enableSending,
+            coordinates: fixed.map { ($0.latitude, $0.longitude, altitude) }))
+        savingStationProfile = true
     }
 
     private func cancelAutoConnect() {
