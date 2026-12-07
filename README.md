@@ -14,7 +14,7 @@ This edition integrates [JP Watters' (KC9KKO) APRSERJi fork](https://github.com/
 2. To send messages and beacons, select **Enable sending** and enter your APRS-IS passcode. Connections without a passcode are receive-only.
 3. Select **Connect**. The status changes to **Verified** when the server accepts the passcode; the line under it shows the server's login response.
 
-APRSERJi stores the station passcode in plaintext in `settings.toml`. Use **Save** or **Connect** to record a new passcode, or **Forget** to remove it. A station with auto-connect enabled begins connecting after a 15-second countdown.
+APRSERJi stores the station passcode in plaintext in `settings.toml`. Use **Save** or **Connect** to record a new passcode, or **Forget** to remove it. A station with auto-connect enabled begins connecting after a countdown (15 seconds unless changed). In Map Settings and on the Settings tab, the row with **Connect**/**Disconnect** also has a **GPS** switch and an **Auto connect** switch with its delay (5 to 120 seconds); while it counts down, the seconds left show there, and clicking them pauses or resumes. Turning Auto connect on while disconnected starts the countdown.
 
 The **Settings** tab and the map's settings panel hold the callsign, server, port, messaging and passcode. The Settings tab also has **Save APRSERJi station profile** (the callsign, server and fixed position in APRSIS32's file format; never the passcode) and **Import APRSIS32 station profile**, which disconnects, loads the file and connects with it (or asks for the passcode if messaging is on and none is saved). The other tabs show only **Connect**/**Disconnect** and the status.
 

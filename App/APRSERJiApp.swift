@@ -228,6 +228,11 @@ private struct StationMap: View {
     /** Set at launch when a verified passcode is saved; the app connects on its own at this time. */
     @AppStorage("aprsISDeliberatelyDisconnected") private var deliberatelyDisconnected = false
     @State private var autoConnectAt: Date?
+    /** GPS was left on with the GPS switch or the map bar's location button; it starts again at the next launch. */
+    @AppStorage("gpsOn") private var gpsOn = false
+    /** Auto connect at launch (Map Settings switch) and how many seconds to count down first. */
+    @AppStorage("autoConnectEnabled") private var autoConnectEnabled = true
+    @AppStorage("autoConnectSeconds") private var autoConnectSeconds = 15
     @State private var releasePage: ReleasePage?
     @State private var importingLegacyStation = false
     @State private var legacyImportStatus: String?
@@ -286,6 +291,11 @@ private struct StationMap: View {
     @State private var tick = 0
     @State private var announcementSelection = ""
     @State private var unread = 0
+    #if os(iOS)
+    /** Tabs opened so far (their pages stay alive) and whether the keyboard is up (the tab bar hides). */
+    @State private var visitedTabs: Set<Int> = []
+    @State private var keyboardShown = false
+    #endif
     @AppStorage("notifyMessages") private var notify = true
     @ObservedObject private var notifier = MessageNotifier.shared
 
@@ -295,57 +305,39 @@ private struct StationMap: View {
                 // Above the other tabs only Connect/Disconnect and the status; the callsign, server, port,
                 // messaging and station profiles are on the Settings tab, and the Map tab has its own panel.
                 if tab != 0 && tab != 6 { connectionBar.padding([.horizontal, .top], 12).padding(.bottom, 8) }
+                #if os(macOS)
                 TabView(selection: $tab) {
-                    stationMap
-                        .tabItem { Label("Map", systemImage: "map") }
-                        .tag(0)
-                    StationListView(stations: displayedStations, origin: origin.coordinate, originLabel: origin.label,
-                                    connected: model.running,
-                                    onMessage: { openChat(with: $0) },
-                                    onShowOnMap: { station in
-                                        followGPS = false
-                                        focus = MapFocus(callsign: station.callsign, coordinate: station.coordinate)
-                                        selectedStation = station.callsign
-                                        tab = 0
-                                    },
-                                    telemetry: model.telemetry,
-                                    path: $stationPath)
-                        .tabItem { Label("Stations", systemImage: "list.bullet") }
-                        .tag(2)
-                    ChatView(core: core, account: normalizedCallsign(callsign), revision: model.revision,
-                             onAnnouncements: { announcementSelection = ""; tab = 4 },
-                             onHotg: { announcementSelection = "HOTG"; tab = 4 },
-                             transportError: model.chatError, recipient: $recipient, myPosition: gps.latest?.coordinate)
-                        .tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }
-                        .badge(unread)
-                        .tag(1)
-                    BulletinsView(core: core, account: normalizedCallsign(callsign), bulletins: model.bulletins,
-                                  revision: model.revision, warnings: warnings, selectedGroup: $announcementSelection)
-                        .tabItem { Label("Bulletins", systemImage: "megaphone") }
-                        .badge(warnings.atLocation.count)
-                        .tag(4)
-                    ScrollView { connectionSettings.frame(maxWidth: 640, alignment: .leading) }
-                        .tabItem { Label("Settings", systemImage: "person.crop.circle") }
-                        .tag(6)
-                    SetupView(core: core, mapCenter: center, gps: gps, releasePage: $releasePage,
-                              disconnected: !model.running, onPortableImport: applyPortableSettings)
-                        .tabItem { Label("Setup", systemImage: "gearshape") }
-                        .tag(3)
-                    ToolsView(core: core, stations: model.stations, origin: origin.coordinate, originLabel: origin.label,
-                              mapCenter: center, myPosition: gps.latest?.coordinate ?? BeaconSync.fixedCoordinate(),
-                              telemetry: model.telemetry,
-                              onShowOnMap: { coordinate, call in
-                                  followGPS = false
-                                  focus = MapFocus(callsign: call ?? "", coordinate: coordinate)
-                                  if let call { selectedStation = call }
-                                  tab = 0
-                              },
-                              onMessage: { openChat(with: $0) },
-                              onMultiTrack: { showMultiTrack = true },
-                              path: $toolPath)
-                        .tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }
-                        .tag(5)
+                    ForEach(AppTab.all) { item in
+                        tabPage(item.tag, core: core)
+                            .tabItem { Label(item.title, systemImage: item.icon) }
+                            .badge(tabBadge(item.tag))
+                            .tag(item.tag)
+                    }
                 }
+                #else
+                // On iPhone and iPad our own tab bar, so all seven tabs show (scrolling only when the screen is
+                // too narrow) instead of four and a More list. Each page stays alive once opened, like a TabView.
+                ZStack {
+                    ForEach(AppTab.all) { item in
+                        if visitedTabs.contains(item.tag) || tab == item.tag {
+                            tabPage(item.tag, core: core)
+                                .opacity(tab == item.tag ? 1 : 0)
+                                .allowsHitTesting(tab == item.tag)
+                                .accessibilityHidden(tab != item.tag)
+                        }
+                    }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !keyboardShown { AppTabBar(selection: $tab, badge: tabBadge) }
+                }
+                .onChange(of: tab, initial: true) { _, selected in visitedTabs.insert(selected) }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    keyboardShown = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    keyboardShown = false
+                }
+                #endif
             }
             .onAppear {
                 if notify && !Tour.enabled { MessageNotifier.shared.requestAuthorization() }
@@ -526,7 +518,64 @@ private struct StationMap: View {
         }
     }
 
-    /** Connect or Disconnect with the status: above the tabs, in the map's panel and on the Settings tab. */
+    /** The page for a tab (tags: 0 Map, 2 Stations, 1 Messages, 4 Bulletins, 6 Settings, 3 Setup, 5 Tools). */
+    @ViewBuilder private func tabPage(_ tag: Int, core: AppleAprs) -> some View {
+        switch tag {
+        case 0:
+            stationMap
+        case 2:
+            StationListView(stations: displayedStations, origin: origin.coordinate, originLabel: origin.label,
+                            connected: model.running,
+                            onMessage: { openChat(with: $0) },
+                            onShowOnMap: { station in
+                                followGPS = false
+                                focus = MapFocus(callsign: station.callsign, coordinate: station.coordinate)
+                                selectedStation = station.callsign
+                                tab = 0
+                            },
+                            telemetry: model.telemetry,
+                            path: $stationPath)
+        case 1:
+            ChatView(core: core, account: normalizedCallsign(callsign), revision: model.revision,
+                     onAnnouncements: { announcementSelection = ""; tab = 4 },
+                     onHotg: { announcementSelection = "HOTG"; tab = 4 },
+                     transportError: model.chatError, recipient: $recipient, myPosition: gps.latest?.coordinate)
+        case 4:
+            BulletinsView(core: core, account: normalizedCallsign(callsign), bulletins: model.bulletins,
+                          revision: model.revision, warnings: warnings, selectedGroup: $announcementSelection)
+        case 6:
+            ScrollView { connectionSettings.frame(maxWidth: 640, alignment: .leading) }
+        case 3:
+            SetupView(core: core, mapCenter: center, gps: gps, releasePage: $releasePage,
+                      disconnected: !model.running, onPortableImport: applyPortableSettings)
+        case 5:
+            ToolsView(core: core, stations: model.stations, origin: origin.coordinate, originLabel: origin.label,
+                      mapCenter: center, myPosition: gps.latest?.coordinate ?? BeaconSync.fixedCoordinate(),
+                      telemetry: model.telemetry,
+                      onShowOnMap: { coordinate, call in
+                          followGPS = false
+                          focus = MapFocus(callsign: call ?? "", coordinate: coordinate)
+                          if let call { selectedStation = call }
+                          tab = 0
+                      },
+                      onMessage: { openChat(with: $0) },
+                      onMultiTrack: { showMultiTrack = true },
+                      path: $toolPath)
+        default:
+            EmptyView()
+        }
+    }
+
+    /** Unread messages on Messages, NWS alerts for your location on Bulletins. */
+    private func tabBadge(_ tag: Int) -> Int {
+        switch tag {
+        case 1: return unread
+        case 4: return warnings.atLocation.count
+        default: return 0
+        }
+    }
+
+    /** Connect or Disconnect with the status, above every tab but Map and Settings. */
     private var connectionBar: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -552,11 +601,89 @@ private struct StationMap: View {
         }
     }
 
+    /**
+     * The connect row of Map Settings and the Settings tab: Connect or Disconnect with the status, then the GPS switch, then the Auto connect
+     * switch with its delay (the live countdown while it runs; click the countdown to pause or resume it).
+     * On a narrow screen the switches move to a second line.
+     */
+    private var connectionSwitchesBar: some View {
+        let connectPart = HStack(spacing: 8) {
+            Button(model.running ? "Disconnect" : "Connect") {
+                cancelAutoConnect()
+                if model.running {
+                    deliberatelyDisconnected = true
+                    model.disconnect()
+                } else {
+                    connect()
+                }
+            }
+            Text(model.status).accessibilityIdentifier("connectionStatus")
+        }
+        let switches = HStack(spacing: 14) {
+            Toggle("GPS", isOn: Binding(get: { gps.tracking }, set: { setGPS($0) }))
+                .help(gps.tracking ? "Stop GPS" : "Start GPS")
+            HStack(spacing: 4) {
+                Toggle("Auto connect", isOn: Binding(get: { autoConnectEnabled }, set: { setAutoConnect($0) }))
+                    .help("Connect on its own at launch, after the countdown")
+                autoConnectDelay
+            }
+        }
+        .toggleStyle(.switch)
+        .fixedSize()
+        return VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { connectPart; switches; Spacer(minLength: 0) }
+                VStack(alignment: .leading, spacing: 6) { connectPart; switches }
+            }
+            if model.running {
+                Text(coverageText).font(.caption).foregroundStyle(.secondary)
+            } else if !enableSending {
+                Text("Receive only").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /** "in 15 s" to choose the delay, or the seconds left while the countdown runs (click to pause or resume). */
+    @ViewBuilder private var autoConnectDelay: some View {
+        if !model.running, autoConnectAt != nil || autoConnectPaused != nil {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Button(action: toggleAutoConnectPause) {
+                    if let remaining = autoConnectPaused {
+                        Text("paused at \(Int(remaining.rounded(.up))) s")
+                    } else if let due = autoConnectAt {
+                        Text("in \(max(0, Int(due.timeIntervalSince(context.date).rounded(.up)))) s")
+                            .monospacedDigit()
+                    }
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(autoConnectPaused == nil ? Color.accentColor : Color.orange)
+                .help(autoConnectPaused == nil ? "Pause the countdown" : "Resume the countdown")
+            }
+        } else {
+            Picker("in", selection: $autoConnectSeconds) {
+                ForEach([5, 10, 15, 30, 60, 120], id: \.self) { Text("\($0) s").tag($0) }
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+            .disabled(!autoConnectEnabled)
+            .help("Seconds to wait before connecting")
+        }
+    }
+
+    /** Turning Auto connect on while disconnected starts the countdown now; turning it off stops it. */
+    private func setAutoConnect(_ on: Bool) {
+        autoConnectEnabled = on
+        guard on else { cancelAutoConnect(); return }
+        deliberatelyDisconnected = false
+        autoConnectChecked = false
+        scheduleAutoConnect()
+    }
+
     /** The callsign, server, port, messaging and passcode, the connect row and the station profiles (Settings tab). */
     private var connectionSettings: some View {
         VStack(spacing: 10) {
             connectionFields
-            connectionBar
+            connectionSwitchesBar
             Divider()
             Button("Save APRSERJi station profile…") { exportStationProfile() }
             Button("Import APRSIS32 station profile…") { importingLegacyStation = true }
@@ -814,7 +941,7 @@ private struct StationMap: View {
                     .help("Connection status" + Self.resetHint)
                 Text("· \(mapStations.count) on map").font(.callout).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
-                Button { if gps.tracking { gps.stop() } else { gps.start() } } label: {
+                Button { setGPS(!gps.tracking) } label: {
                     Image(systemName: gps.tracking ? "location.fill" : "location")
                 }
                 .help(gps.tracking ? "Stop GPS" : "Start GPS")
@@ -886,7 +1013,7 @@ private struct StationMap: View {
     private var mapControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             connectionFields
-            connectionBar
+            connectionSwitchesBar
             loginReplyLine
             Divider()
             HStack {
@@ -1217,16 +1344,16 @@ private struct StationMap: View {
         TourDirector.shared.start()
     }
 
-    /** Once per launch: with a valid callsign and a server-verified passcode saved, connect in 15 seconds. */
+    /** Once per launch: with Auto connect on, a valid callsign and a passcode saved, connect after the countdown. */
     private func scheduleAutoConnect() {
-        guard !autoConnectChecked, !Tour.enabled, !deliberatelyDisconnected else { return }
+        guard autoConnectEnabled, !autoConnectChecked, !Tour.enabled, !deliberatelyDisconnected else { return }
         autoConnectChecked = true
         let account = normalizedCallsign(callsign)
         guard !model.running, AprsProtocol.shared.validCallsign(value: account),
               PortableSettingsDisk.load(for: account) != nil ||
               (!enableSending && UserDefaults.standard.object(forKey: "aprsISDeliberatelyDisconnected") != nil)
               else { return }
-        autoConnectAt = Date().addingTimeInterval(15)
+        autoConnectAt = Date().addingTimeInterval(TimeInterval(max(1, autoConnectSeconds)))
     }
 
     /**
@@ -1288,14 +1415,21 @@ private struct StationMap: View {
         autoConnectPaused = nil
     }
 
+    /** Turns GPS on or off from the map bar or the GPS switch and remembers the choice for the next launch. */
+    private func setGPS(_ on: Bool) {
+        gpsOn = on
+        if on { gps.start() } else { gps.stop() }
+    }
+
     /**
-     * Beaconing from GPS needs GPS running. The beacon setting survives restarts, so start GPS at launch and on
-     * returning to the foreground instead of only when the switch is turned on.
+     * GPS left on with the GPS switch, or needed for beaconing from GPS: both survive restarts, so start GPS at
+     * launch and on returning to the foreground (going to the background stops it without changing the choice).
      */
     private func startBeaconGPSIfNeeded() {
         let defaults = UserDefaults.standard
         let source = BeaconSource(rawValue: defaults.string(forKey: "beaconSource") ?? "") ?? .gps
-        if defaults.bool(forKey: "beaconEnabled"), source == .gps, !gps.tracking { gps.start() }
+        let beaconing = defaults.bool(forKey: "beaconEnabled") && source == .gps
+        if beaconing || (gpsOn && !Tour.enabled), !gps.tracking { gps.start() }
     }
 
     private func applyPortableSettings(_ imported: PortableSettings.Import) {
@@ -1442,3 +1576,93 @@ private struct MapCredits: View {
         }
     }
 }
+
+/** The app's tabs in the order shown; the tags are the values `tab` takes. */
+struct AppTab: Identifiable {
+    let tag: Int
+    let title: String
+    let icon: String
+    var id: Int { tag }
+
+    static let all = [
+        AppTab(tag: 0, title: "Map", icon: "map"),
+        AppTab(tag: 2, title: "Stations", icon: "list.bullet"),
+        AppTab(tag: 1, title: "Messages", icon: "bubble.left.and.bubble.right"),
+        AppTab(tag: 4, title: "Bulletins", icon: "megaphone"),
+        AppTab(tag: 6, title: "Settings", icon: "person.crop.circle"),
+        AppTab(tag: 3, title: "Setup", icon: "gearshape"),
+        AppTab(tag: 5, title: "Tools", icon: "wrench.and.screwdriver"),
+    ]
+}
+
+#if os(iOS)
+/**
+ * The iPhone and iPad tab bar: every tab gets an equal share of the width; when the screen is too narrow for
+ * all of them at a readable size, the bar scrolls sideways and keeps the selected tab in view.
+ */
+struct AppTabBar: View {
+    @Binding var selection: Int
+    let badge: (Int) -> Int
+    private let minimumWidth: CGFloat = 54
+
+    var body: some View {
+        GeometryReader { geometry in
+            let count = CGFloat(AppTab.all.count)
+            let fits = geometry.size.width >= count * minimumWidth
+            let width = fits ? geometry.size.width / count : 64
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(AppTab.all) { item in
+                            button(item).frame(width: width).id(item.tag)
+                        }
+                    }
+                    .frame(height: geometry.size.height)
+                }
+                .scrollDisabled(fits)
+                .onChange(of: selection, initial: true) { _, selected in
+                    if !fits { withAnimation { reader.scrollTo(selected, anchor: .center) } }
+                }
+            }
+        }
+        .frame(height: 50)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private func button(_ item: AppTab) -> some View {
+        let selected = selection == item.tag
+        let count = badge(item.tag)
+        return Button { selection = item.tag } label: {
+            VStack(spacing: 3) {
+                Image(systemName: item.icon)
+                    .font(.system(size: 19))
+                    .frame(height: 24)
+                    .overlay(alignment: .topTrailing) {
+                        if count > 0 {
+                            Text(count > 99 ? "99+" : "\(count)")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(.red))
+                                .fixedSize()
+                                .offset(x: 12, y: -4)
+                        }
+                    }
+                Text(item.title)
+                    .font(.system(size: 10, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(count > 0 ? "\(count)" : "")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+#endif
