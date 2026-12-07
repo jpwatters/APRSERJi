@@ -16,7 +16,7 @@ This edition integrates [JP Watters' (KC9KKO) APRSERJi fork](https://github.com/
 
 APRSERJi stores the station passcode in plaintext in `settings.toml`. Use **Save** or **Connect** to record a new passcode, or **Forget** to remove it. A station with auto-connect enabled begins connecting after a 15-second countdown.
 
-The **Settings** tab and the map's settings panel hold the callsign, server, port, messaging and passcode. The Settings tab also has **Save APRSERJi station profile** (the callsign, server and fixed position in APRSIS32's file format; never the passcode) and **Import APRSIS32 station profile**. The other tabs show only **Connect**/**Disconnect** and the status.
+The **Settings** tab and the map's settings panel hold the callsign, server, port, messaging and passcode. The Settings tab also has **Save APRSERJi station profile** (the callsign, server and fixed position in APRSIS32's file format; never the passcode) and **Import APRSIS32 station profile**, which disconnects, loads the file and connects with it (or asks for the passcode if messaging is on and none is saved). The other tabs show only **Connect**/**Disconnect** and the status.
 
 ## A tour of APRSERJi
 

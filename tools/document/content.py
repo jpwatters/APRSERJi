@@ -6,7 +6,7 @@ they were last brought up to date for, and make-docs.sh says so when a newer rel
 """
 import os
 
-NARRATIVE_VERSION = "0.5.21"
+NARRATIVE_VERSION = "0.5.22"
 VERSION = os.environ.get("APRSERJI_DOC_VERSION", "0.5.17 (build 21)")
 DATE = os.environ.get("APRSERJI_DOC_DATE", "December 6, 2026")
 HEAD = os.environ.get("APRSERJI_DOC_HEAD", "10f876b")
@@ -114,6 +114,8 @@ SUMMARY = [
         "A Settings tab holds the callsign, server, port, messaging and passcode, Save APRSERJi station profile and "
         "Import APRSIS32 station profile; the map's settings panel shows the same fields, and every other tab shows "
         "only Connect or Disconnect with the status.",
+        "Importing a station profile while connected disconnects, loads the file and connects with it; it asks for "
+        "the passcode instead when messaging is on and none is saved for that callsign.",
         "Messaging by the best route, radio only or APRS-IS only, with acknowledgments, retries, 300-character "
         "messages in numbered parts, notifications and an unread badge; email through the EMAIL-2 gateway.",
         "Bulletins tab: NWS alerts for your location, APRS bulletins heard in range, and ANSRVR announcement groups.",
@@ -311,14 +313,18 @@ LOG = [
      "Overlapping markers become a counted group: a click zooms in, a right click or press and hold lists the "
      "stations. A nearby station no longer vanishes under my location: with GPS on, other stations group with my "
      "location, and my own SSIDs give way to it, since MapKit always shows a count on a group marker."),
+    ("Auto-connect and the import",
+     "Auto-connect seemed gone on the Mac: KJ4DXK's edition remembers a deliberate Disconnect or import and skips "
+     "auto-connect until the next Connect. The import button is now enabled while connected and ends by "
+     "connecting, so it no longer leaves auto-connect off."),
     ("KJ4DXK's 0.5.19",
      "Merged with the fork's identity kept; by choice the passcode now lives in settings.toml as in his edition."),
     ("Releases",
-     "0.2.0 through 0.5.13, 0.5.17, 0.5.18, 0.5.20 and 0.5.21 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
+     "0.2.0 through 0.5.13, 0.5.17, 0.5.18, 0.5.20, 0.5.21 and 0.5.22 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
      "(0.5.14–0.5.16 are KJ4DXK's releases). 0.5.12 is the first disk image with the tour; 0.5.17 adds "
      "Readme.PDF and architecture.pdf and KJ4DXK's merge; 0.5.18 is the first with its documents made by "
      "make-docs.sh; 0.5.20 adds the Settings tab, station profiles, map groups and KJ4DXK's 0.5.19 (0.5.19 is "
-     "his release); 0.5.21 puts the fields back in the map panel and lets my own stations give way to my location."),
+     "his release); 0.5.21 puts the fields back in the map panel and lets my own stations give way to my location; 0.5.22 imports a station profile while connected."),
 ]
 
 FILE_NOTES = {

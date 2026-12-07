@@ -473,10 +473,11 @@ private struct StationMap: View {
                 }
             }
             .fileImporter(isPresented: $importingLegacyStation, allowedContentTypes: [.xml]) { result in
-                guard !model.running else { return }
                 do {
+                    // Disconnect, load the profile, then connect with it.
                     let profile = try LegacyStationProfile.read(result.get())
                     cancelAutoConnect()
+                    if model.running { model.disconnect() }
                     deliberatelyDisconnected = true
                     callsign = profile.callsign
                     enableSending = !profile.passcode.isEmpty || profile.messaging
@@ -493,7 +494,18 @@ private struct StationMap: View {
                         center = CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
                         focus = MapFocus(callsign: "", coordinate: center)
                     }
-                    legacyImportStatus = "Station settings loaded. Review them before connecting."
+                    let account = normalizedCallsign(profile.callsign)
+                    if enableSending && !PortableSettings.validPasscode(profile.passcode)
+                        && PortableSettingsDisk.load(for: account) == nil {
+                        legacyImportStatus = "Station settings loaded. Enter the APRS-IS passcode for \(account), then Connect."
+                    } else {
+                        legacyImportStatus = "Station settings loaded. Connecting as \(account)."
+                        // Connect on the next turn, once the imported settings are in place.
+                        Task { @MainActor in
+                            connect()
+                            if !model.running { legacyImportStatus = "Station settings loaded, but couldn't connect. Check them, then Connect." }
+                        }
+                    }
                 } catch {
                     legacyImportStatus = error.localizedDescription
                 }
@@ -548,7 +560,6 @@ private struct StationMap: View {
             Divider()
             Button("Save APRSERJi station profile…") { exportStationProfile() }
             Button("Import APRSIS32 station profile…") { importingLegacyStation = true }
-                .disabled(model.running)
             if let legacyImportStatus {
                 Text(legacyImportStatus).font(.caption).foregroundStyle(.secondary)
             }
