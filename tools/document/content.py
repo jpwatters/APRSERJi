@@ -6,7 +6,7 @@ they were last brought up to date for, and make-docs.sh says so when a newer rel
 """
 import os
 
-NARRATIVE_VERSION = "0.5.17"
+NARRATIVE_VERSION = "0.5.18"
 VERSION = os.environ.get("APRSERJI_DOC_VERSION", "0.5.17 (build 21)")
 DATE = os.environ.get("APRSERJI_DOC_DATE", "December 6, 2026")
 HEAD = os.environ.get("APRSERJI_DOC_HEAD", "10f876b")
@@ -81,7 +81,8 @@ SUMMARY = [
         "The map fills the window. A floating bar shows the connection status, stations on the map, GPS and "
         "Follow buttons, the go-to/measure menu and a settings button.",
         "The settings panel holds the connection and passcode, tile source, layers, receive ranges, the View "
-        "filter and Always show; the version line sits at its top.",
+        "filter and Always show; the version line sits at its top. It scrolls when the screen is too short, and "
+        "on an iPhone in portrait the keyboard now stays open for its text fields.",
         "Clicking a station opens an information bubble in the style of aprs.fi: time heard, comment, weather or "
         "movement, owner, path, PHG, distance and grid, with zoom, details, message and WHO-IS links.",
         "Callsign labels show on every marker by default and are drawn in black on the light map, even in dark mode.",
@@ -107,6 +108,8 @@ SUMMARY = [
         "New Stations tab: searchable list of stations, weather stations, objects and items, with filters, sorting "
         "and a details page (position, grid, movement, weather, telemetry, path, PHG, packet count).",
         "Station detail buttons wrap onto extra rows on iPhone and iPad instead of squeezing their labels.",
+        "On iPhone and iPad the connection settings live only in the map's settings panel, so the Stations, "
+        "Messages, Bulletins and More tabs start with their own content; the Mac still shows them above those tabs.",
         "Messaging by the best route, radio only or APRS-IS only, with acknowledgments, retries, 300-character "
         "messages in numbered parts, notifications and an unread badge; email through the EMAIL-2 gateway.",
         "Bulletins tab: NWS alerts for your location, APRS bulletins heard in range, and ANSRVR announcement groups.",
@@ -282,10 +285,19 @@ LOG = [
      "KJ4DXK's 0.5.14–0.5.16 work came in through the new sync-upstream.sh, which keeps the fork's bundle ID, "
      "signing team, releases link and README notes, turns off his tag-triggered release job here, and builds and "
      "tests before anything is pushed. A copy of his README is kept locally, outside git."),
+    ("Documents for every release",
+     "make-docs.sh makes this document for each release, with the version, commits, file table and listings "
+     "filled in, and Readme.PDF and architecture.pdf whenever their Markdown changes; release.sh, releasekko.sh "
+     "and refresh-dmg.sh run it. --setup installs pandoc, reportlab, pypdf and the DejaVu fonts on the Mac."),
+    ("iPhone settings panel fixes",
+     "In portrait, tapping the Callsign line closed the keyboard at once: the panel swapped to a scrolling copy "
+     "of itself as the keyboard took space, rebuilding the field. It now has one scroll view sized to its "
+     "contents. The connection settings also no longer sit above the other tabs on iPhone and iPad."),
     ("Releases",
-     "0.2.0 through 0.5.13 and 0.5.17 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
+     "0.2.0 through 0.5.13, 0.5.17 and 0.5.18 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
      "(0.5.14–0.5.16 are KJ4DXK's releases). 0.5.12 is the first disk image with the tour; 0.5.17 adds "
-     "Readme.PDF and architecture.pdf and KJ4DXK's merge."),
+     "Readme.PDF and architecture.pdf and KJ4DXK's merge; 0.5.18 is the first with its documents made by "
+     "make-docs.sh."),
 ]
 
 FILE_NOTES = {
