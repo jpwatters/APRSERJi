@@ -10,11 +10,13 @@ This edition integrates [JP Watters' (KC9KKO) APRSERJi fork](https://github.com/
 
 ## Getting started
 
-1. Enter your callsign. Pan the map to the area you want to monitor.
+1. Enter your callsign (on the **Settings** tab or in the map's settings panel). Pan the map to the area you want to monitor.
 2. To send messages and beacons, select **Enable sending** and enter your APRS-IS passcode. Connections without a passcode are receive-only.
 3. Select **Connect**. The status changes to **Verified** when the server accepts the passcode; the line under it shows the server's login response.
 
 APRSERJi stores the station passcode in plaintext in `settings.toml`. Use **Save** or **Connect** to record a new passcode, or **Forget** to remove it. A station with auto-connect enabled begins connecting after a 15-second countdown.
+
+The **Settings** tab and the map's settings panel hold the callsign, server, port, messaging and passcode. The Settings tab also has **Save APRSERJi station profile** (the callsign, server and fixed position in APRSIS32's file format; never the passcode) and **Import APRSIS32 station profile**. The other tabs show only **Connect**/**Disconnect** and the status.
 
 ## A tour of APRSERJi
 
@@ -160,6 +162,7 @@ Import GPX tracks, routes and waypoints, or OpenStreetMap XML ways (trails, road
 - The map fills the window. A floating bar shows the connection status, the number of stations on the map, GPS and Follow buttons, and a settings button that opens the connection, tile, layer and range settings.
 - Station markers show the APRS symbol and are colored by kind: red stations, teal weather stations, orange objects, purple items and yellow watched stations. The **View** settings choose which stations appear.
 - Click a station for an information bubble: time heard, comment, weather or movement, owner, path (APRS-IS or RF), PHG coverage, distance and grid square from you, and **zoom**, **details**, **message** and **who-is** links.
+- **Groups**: stations whose markers would overlap are shown as one blue marker with the number of stations. Click or tap it to zoom in until they separate; right-click (two-finger click) or press and hold to list them and open one. Watched and selected stations are never grouped. While GPS shows your location, your own stations (any SSID) give way to it instead of grouping with it.
 - **Layers**: paths of travel for other stations, dead reckoning (a dashed line to where a moving station should be now), PHG coverage circles, range rings around you, NWS warning areas (storm polygons, plus zone and county outlines for alerts at your location and APRS NWS bulletins), station labels and your nicknames, the route each RF packet took (station → digipeaters → IGate), direction-finding beams, radio horizons for aircraft and balloons, ambiguous positions as shaded cells, multiline and area objects, satellite footprints, and a NEXRAD weather radar overlay with adjustable opacity.
 - **Boundaries and roads** (also in the **Layers** menu): state and county boundaries, Interstates, US highways, state roads and county roads — see below.
 - **About this place**: right-click the map (Mac) or press and hold it (iPhone, iPad) to see the state, county, township, city or town and nearby roads at that spot, with its coordinates and grid square, and copy them.

@@ -543,6 +543,36 @@ private struct StationMap: View {
     /** The callsign, server, port, messaging and passcode, the connect row and the station profiles (Settings tab). */
     private var connectionSettings: some View {
         VStack(spacing: 10) {
+            connectionFields
+            connectionBar
+            Divider()
+            Button("Save APRSERJi station profile…") { exportStationProfile() }
+            Button("Import APRSIS32 station profile…") { importingLegacyStation = true }
+                .disabled(model.running)
+            if let legacyImportStatus {
+                Text(legacyImportStatus).font(.caption).foregroundStyle(.secondary)
+            }
+            loginReplyLine
+        }
+        .padding([.horizontal, .top])
+    }
+
+    /** The server's answer to the login, red when it didn't verify the passcode. */
+    @ViewBuilder private var loginReplyLine: some View {
+        if let reply = model.loginReply {
+            let unverified = reply.localizedCaseInsensitiveContains("unverified")
+            Text(unverified && enableSending
+                 ? "Server did not accept the passcode: \(reply)"
+                 : "Server: \(reply)")
+                .font(.caption)
+                .foregroundStyle(unverified && enableSending ? Color.red : Color.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        }
+    }
+
+    /** Callsign, server, port, messaging and passcode: on the Settings tab and in the map's settings panel. */
+    private var connectionFields: some View {
             Grid(alignment: .leading) {
                 GridRow {
                     Text("Callsign")
@@ -594,27 +624,6 @@ private struct StationMap: View {
             }
             .textFieldStyle(.roundedBorder)
             .disabled(model.running)
-
-            connectionBar
-            Divider()
-            Button("Save APRSERJi station profile…") { exportStationProfile() }
-            Button("Import APRSIS32 station profile…") { importingLegacyStation = true }
-                .disabled(model.running)
-            if let legacyImportStatus {
-                Text(legacyImportStatus).font(.caption).foregroundStyle(.secondary)
-            }
-            if let reply = model.loginReply {
-                let unverified = reply.localizedCaseInsensitiveContains("unverified")
-                Text(unverified && enableSending
-                     ? "Server did not accept the passcode: \(reply)"
-                     : "Server: \(reply)")
-                    .font(.caption)
-                    .foregroundStyle(unverified && enableSending ? Color.red : Color.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            }
-        }
-        .padding([.horizontal, .top])
     }
 
     private var stationMap: some View {
@@ -865,7 +874,9 @@ private struct StationMap: View {
 
     private var mapControls: some View {
         VStack(alignment: .leading, spacing: 8) {
+            connectionFields
             connectionBar
+            loginReplyLine
             Divider()
             HStack {
                 Picker("Tiles", selection: $tilePreset) {

@@ -6,7 +6,7 @@ they were last brought up to date for, and make-docs.sh says so when a newer rel
 """
 import os
 
-NARRATIVE_VERSION = "0.5.18"
+NARRATIVE_VERSION = "0.5.21"
 VERSION = os.environ.get("APRSERJI_DOC_VERSION", "0.5.17 (build 21)")
 DATE = os.environ.get("APRSERJI_DOC_DATE", "December 6, 2026")
 HEAD = os.environ.get("APRSERJI_DOC_HEAD", "10f876b")
@@ -86,6 +86,9 @@ SUMMARY = [
         "Clicking a station opens an information bubble in the style of aprs.fi: time heard, comment, weather or "
         "movement, owner, path, PHG, distance and grid, with zoom, details, message and WHO-IS links.",
         "Callsign labels show on every marker by default and are drawn in black on the light map, even in dark mode.",
+        "Stations whose markers would overlap become one blue group marker with their count; a click zooms in until "
+        "they separate, and a right click (two-finger click) or press and hold lists them. Watched and selected "
+        "stations are never grouped, and while GPS shows my location my own stations (any SSID) give way to it.",
         "Layers: paths of travel, dead reckoning, PHG circles, range rings, NWS warning areas, labels and nicknames, "
         "RF packet paths, direction-finding beams, radio horizons, ambiguity shading, multiline objects, satellite "
         "footprints and a NEXRAD radar overlay.",
@@ -108,8 +111,9 @@ SUMMARY = [
         "New Stations tab: searchable list of stations, weather stations, objects and items, with filters, sorting "
         "and a details page (position, grid, movement, weather, telemetry, path, PHG, packet count).",
         "Station detail buttons wrap onto extra rows on iPhone and iPad instead of squeezing their labels.",
-        "On iPhone and iPad the connection settings live only in the map's settings panel, so the Stations, "
-        "Messages, Bulletins and More tabs start with their own content; the Mac still shows them above those tabs.",
+        "A Settings tab holds the callsign, server, port, messaging and passcode, Save APRSERJi station profile and "
+        "Import APRSIS32 station profile; the map's settings panel shows the same fields, and every other tab shows "
+        "only Connect or Disconnect with the status.",
         "Messaging by the best route, radio only or APRS-IS only, with acknowledgments, retries, 300-character "
         "messages in numbered parts, notifications and an unread badge; email through the EMAIL-2 gateway.",
         "Bulletins tab: NWS alerts for your location, APRS bulletins heard in range, and ANSRVR announcement groups.",
@@ -180,6 +184,12 @@ SUMMARY = [
         "refresh-dmg.sh rebuilds an already-released disk image with the current documents.",
         "make-docs.sh makes this document for each release (version, commits, file table and listings filled in), "
         "and Readme.PDF and architecture.pdf whenever their Markdown changes; the release scripts run it.",
+    ]),
+    ("Merged from KJ4DXK (0.5.19)", [
+        "The APRS-IS passcode is kept in settings.toml (Application Support, readable only by the user) instead of "
+        "the Keychain, so it travels with portable settings to APRSERJ64; an older Keychain passcode moves there.",
+        "Portable settings also carry named APRS-IS servers and failover, routing, scheduled bulletins, custom map "
+        "tiles with their credit, and offline map controls; a Servers menu beside the server picks a named one.",
     ]),
     ("Merged from KJ4DXK (0.5.14–0.5.16)", [
         "Portable settings: Setup exports and imports settings.toml to move a station's settings between "
@@ -293,11 +303,22 @@ LOG = [
      "In portrait, tapping the Callsign line closed the keyboard at once: the panel swapped to a scrolling copy "
      "of itself as the keyboard took space, rebuilding the field. It now has one scroll view sized to its "
      "contents. The connection settings also no longer sit above the other tabs on iPhone and iPad."),
+    ("Settings tab and station profiles",
+     "The connection settings moved to a new Settings tab, with Save APRSERJi station profile above the APRSIS32 "
+     "import; the profile is written in APRSIS32's format without the passcode and reads back with the import. "
+     "The other tabs keep only Connect or Disconnect; the map's panel kept, then got back, the fields."),
+    ("Grouping stations on the map",
+     "Overlapping markers become a counted group: a click zooms in, a right click or press and hold lists the "
+     "stations. A nearby station no longer vanishes under my location: with GPS on, other stations group with my "
+     "location, and my own SSIDs give way to it, since MapKit always shows a count on a group marker."),
+    ("KJ4DXK's 0.5.19",
+     "Merged with the fork's identity kept; by choice the passcode now lives in settings.toml as in his edition."),
     ("Releases",
-     "0.2.0 through 0.5.13, 0.5.17 and 0.5.18 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
+     "0.2.0 through 0.5.13, 0.5.17, 0.5.18, 0.5.20 and 0.5.21 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
      "(0.5.14–0.5.16 are KJ4DXK's releases). 0.5.12 is the first disk image with the tour; 0.5.17 adds "
      "Readme.PDF and architecture.pdf and KJ4DXK's merge; 0.5.18 is the first with its documents made by "
-     "make-docs.sh."),
+     "make-docs.sh; 0.5.20 adds the Settings tab, station profiles, map groups and KJ4DXK's 0.5.19 (0.5.19 is "
+     "his release); 0.5.21 puts the fields back in the map panel and lets my own stations give way to my location."),
 ]
 
 FILE_NOTES = {
