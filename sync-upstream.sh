@@ -55,7 +55,8 @@ try:
                 lambda m: m.group(1) + sync, s, count=1, flags=_re.M)
     signing = ("**Signing.** `project.yml` signs with team `7Q943H255L` and bundle ID `com.kc9kko.APRSERJi` "
                "(Watch: `com.kc9kko.APRSERJi.watchkitapp`), and gives the Mac app a `keychain-access-groups` entitlement "
-               "so the saved passcode is never re-prompted. To build under your own Apple developer account, change "
+               "(an older passcode saved in the Keychain moves to settings.toml). To build under your own Apple "
+               "developer account, change "
                "`DEVELOPMENT_TEAM`, the app and Watch `PRODUCT_BUNDLE_IDENTIFIER` values, `WKCompanionAppBundleIdentifier` "
                "and the entitlement's bundle ID in `project.yml`, then run `xcodegen generate`.")
     s = _re.sub(r"^\*\*Signing\.\*\*.*$", lambda m: signing, s, count=1, flags=_re.M)

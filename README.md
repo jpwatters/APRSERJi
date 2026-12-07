@@ -268,7 +268,7 @@ open APRSERJi.xcodeproj
 
 Run `xcodegen generate` again after adding files, and the Gradle step after changing Kotlin code. The build reads the shared core directly from the pinned submodule. To pick up KJ4DXK's changes from kj4dxk/APRSERJi, run `./sync-upstream.sh`, then `./push.sh`.
 
-**Signing.** `project.yml` signs with team `7Q943H255L` and bundle ID `com.kc9kko.APRSERJi` (Watch: `com.kc9kko.APRSERJi.watchkitapp`), and gives the Mac app a `keychain-access-groups` entitlement so the saved passcode is never re-prompted. To build under your own Apple developer account, change `DEVELOPMENT_TEAM`, the app and Watch `PRODUCT_BUNDLE_IDENTIFIER` values, `WKCompanionAppBundleIdentifier` and the entitlement's bundle ID in `project.yml`, then run `xcodegen generate`.
+**Signing.** `project.yml` signs with team `7Q943H255L` and bundle ID `com.kc9kko.APRSERJi` (Watch: `com.kc9kko.APRSERJi.watchkitapp`), and gives the Mac app a `keychain-access-groups` entitlement (an older passcode saved in the Keychain moves to settings.toml). To build under your own Apple developer account, change `DEVELOPMENT_TEAM`, the app and Watch `PRODUCT_BUNDLE_IDENTIFIER` values, `WKCompanionAppBundleIdentifier` and the entitlement's bundle ID in `project.yml`, then run `xcodegen generate`.
 
 - **Mac**: select the **APRSERJi-macOS** scheme and **My Mac**, then **Run**. Targets macOS 14 or later.
 - **iPhone or iPad Simulator**: select **APRSERJi-iOS** and a simulator, then **Run**.
