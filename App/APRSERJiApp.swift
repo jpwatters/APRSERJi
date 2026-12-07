@@ -212,6 +212,8 @@ private struct StationMap: View {
     @State private var restoredStations: [StationDetail] = []
     @State private var displayClock = Date()
     @State private var showMapControls = false
+    /** Height of the map settings, so their scroll view is no taller than they are. */
+    @State private var mapControlsHeight: CGFloat = 0
     @State private var calloutPoint: CGPoint?
     @State private var whoIsCallsign: String?
     @ObservedObject private var warnings = NWSWarnings.shared
@@ -286,9 +288,10 @@ private struct StationMap: View {
 
     var body: some View {
         if let core = model.core {
-            VStack(spacing: tab == 0 ? 0 : 12) {
+            VStack(spacing: showsConnectionAboveTabs ? 12 : 0) {
                 // On the Map tab the settings move into the map's floating panel so the map fills the window.
-                if tab != 0 { connectionSettings }
+                // On iPhone and iPad they stay there: above the other tabs they took up much of the screen.
+                if showsConnectionAboveTabs { connectionSettings }
                 TabView(selection: $tab) {
                     stationMap
                         .tabItem { Label("Map", systemImage: "map") }
@@ -496,6 +499,15 @@ private struct StationMap: View {
                 Button("Retry") { model.retryStartup() }
             }
         }
+    }
+
+    /** The Mac shows the connection settings above every tab but Map; iPhone and iPad only in the map's panel. */
+    private var showsConnectionAboveTabs: Bool {
+        #if os(macOS)
+        return tab != 0
+        #else
+        return false
+        #endif
     }
 
     private var connectionSettings: some View {
@@ -733,11 +745,15 @@ private struct StationMap: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
-                // Scrolls only when the window is too short to show every setting.
-                ViewThatFits(in: .vertical) {
+                // Scrolls only when the window is too short to show every setting. One scroll view, sized to
+                // its content: switching between a plain and a scrolling copy (ViewThatFits) rebuilt the text
+                // fields when the keyboard appeared on an iPhone in portrait, so the keyboard closed at once.
+                ScrollView {
                     mapControls
-                    ScrollView { mapControls }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mapControlsHeight = $0 }
                 }
+                .frame(maxHeight: mapControlsHeight > 0 ? mapControlsHeight : nil)
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
         .padding(.horizontal, 12)
