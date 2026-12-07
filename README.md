@@ -4,7 +4,7 @@
 
 Native APRS station map, two-way messaging and beaconing for iPhone, iPad and Mac.
 
-This edition integrates [JP Watters' (KC9KKO) APRSERJi fork](https://github.com/jpwatters/APRSERJi). It includes a station list, weather and object display, beaconing with GeniusBeaconing and SmartBeaconing, radio ports (network TNCs on every device; serial, Bluetooth Classic and Bluetooth LE TNCs on the Mac) with an IGate and digipeater, routed two-way messaging, objects and scheduled bulletins, telemetry, a weather station with Tempest and CWOP support, satellite tracking, map layers, offline maps, WHO-IS callsign lookups, multi-area receive ranges and Keychain passcode storage — including the features of KJ4DXK's Windows [APRSERJ64](https://github.com/kj4dxk/APRSERJ64). Many of these follow KJ4ERJ's [APRSISCE/32](https://aprsisce.wikidot.com/start). The SwiftUI app runs on the same pinned Kotlin [aprs-core](https://github.com/kj4dxk/aprs-core) engine as APRSERJ64 on Windows and APRSERJa on Android, which provides the APRS-IS session, packet decoding, beacon policy, KISS/AGWPE codecs, and SQLite chat and outbox logic. See the [cross-platform audit and Apple architecture](docs/architecture.md), and [docs/APRSERJi.pdf](docs/APRSERJi.pdf) for the full change summary and source listings.
+This edition integrates [JP Watters' (KC9KKO) APRSERJi fork](https://github.com/jpwatters/APRSERJi). It includes a station list, weather and object display, beaconing with GeniusBeaconing and SmartBeaconing, radio ports (network TNCs on every device; serial, Bluetooth Classic and Bluetooth LE TNCs on the Mac) with an IGate and digipeater, routed two-way messaging, objects and scheduled bulletins, telemetry, a weather station with Tempest and CWOP support, satellite tracking, map layers, offline maps, WHO-IS callsign lookups, multi-area receive ranges and portable TOML passcode storage — including the features of KJ4DXK's Windows [APRSERJ64](https://github.com/kj4dxk/APRSERJ64). Many of these follow KJ4ERJ's [APRSISCE/32](https://aprsisce.wikidot.com/start). The SwiftUI app runs on the same pinned Kotlin [aprs-core](https://github.com/kj4dxk/aprs-core) engine as APRSERJ64 on Windows and APRSERJa on Android, which provides the APRS-IS session, packet decoding, beacon policy, KISS/AGWPE codecs, and SQLite chat and outbox logic. See the [cross-platform audit and Apple architecture](docs/architecture.md), and [docs/APRSERJi.pdf](docs/APRSERJi.pdf) for the full change summary and source listings.
 
 [Windows · APRSERJ64](https://github.com/kj4dxk/APRSERJ64) · [Android · APRSERJa](https://github.com/kj4dxk/APRSERJa)
 
@@ -14,7 +14,7 @@ This edition integrates [JP Watters' (KC9KKO) APRSERJi fork](https://github.com/
 2. To send messages and beacons, select **Enable sending** and enter your APRS-IS passcode. Connections without a passcode are receive-only.
 3. Select **Connect**. The status changes to **Verified** when the server accepts the passcode; the line under it shows the server's login response.
 
-Once the server verifies a passcode, the app saves it in the system Keychain (encrypted, one entry per base callsign, never re-prompted on a signed Mac build) and uses it on later connections. Type a new passcode to replace it after it verifies, or select **Forget** to remove it. With a verified passcode saved, the app connects by itself 15 seconds after launch: click the countdown to pause or resume it, **Connect now** to skip the wait, or **Cancel** to stay offline.
+APRSERJi stores the station passcode in plaintext in `settings.toml`. Use **Save** or **Connect** to record a new passcode, or **Forget** to remove it. A station with auto-connect enabled begins connecting after a 15-second countdown.
 
 ## A tour of APRSERJi
 
@@ -252,7 +252,7 @@ Use host `127.0.0.1` when the modem runs on the same Mac, or the modem computer'
 - **Setup → APRS-IS and history** offers an optional receive-only regional feed, plus restoration of recent archived positions. Archived positions age out by reception time.
 - **Connection settings** can load the callsign, APRS-IS endpoint and fixed coordinates from an APRSIS32 station XML file. Review the settings before connecting. **Imported layers** accepts local APRS .pos files.
 - The AEA PK-88 profile uses the Windows KISS startup sequence. Verify this profile on your hardware before air use.
-- **Setup → Portable settings** exchanges `settings.toml` with APRSERJ64 while keeping Apple’s native preferences and Keychain. See [Moving settings between Apple and Windows](docs/settings-interchange.md).
+- **Setup → Portable settings** exchanges `settings.toml` with APRSERJ64, including the station passcode. See [Moving settings between Apple and Windows](docs/settings-interchange.md).
 
 ## Build on a Mac
 

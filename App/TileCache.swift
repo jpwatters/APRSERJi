@@ -1,5 +1,6 @@
 import AprsCore
 import Foundation
+import CryptoKit
 import MapKit
 import SwiftUI
 
@@ -16,32 +17,32 @@ enum TileCache {
             .appendingPathComponent("APRSERJi-Tiles", isDirectory: true)
     }
 
-    static func file(_ preset: TilePreset, z: Int, x: Int, y: Int) -> URL {
-        root.appendingPathComponent(preset.folder, isDirectory: true)
+    static func file(_ preset: TilePreset, z: Int, x: Int, y: Int, template: String? = nil) -> URL {
+        root.appendingPathComponent(preset.cacheFolder(template: template), isDirectory: true)
             .appendingPathComponent("\(z)/\(x)/\(y).png")
     }
 
-    static func read(_ preset: TilePreset, z: Int, x: Int, y: Int) -> (data: Data, age: TimeInterval)? {
-        let url = file(preset, z: z, x: x, y: y)
+    static func read(_ preset: TilePreset, z: Int, x: Int, y: Int, template: String? = nil) -> (data: Data, age: TimeInterval)? {
+        let url = file(preset, z: z, x: x, y: y, template: template)
         guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
         return (data, Date().timeIntervalSince(modified))
     }
 
-    static func write(_ preset: TilePreset, z: Int, x: Int, y: Int, data: Data) {
-        let url = file(preset, z: z, x: x, y: y)
+    static func write(_ preset: TilePreset, z: Int, x: Int, y: Int, data: Data, template: String? = nil) {
+        let url = file(preset, z: z, x: x, y: y, template: template)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
     }
 
-    static func download(_ preset: TilePreset, z: Int, x: Int, y: Int, url: URL, completion: @escaping (Data?) -> Void) {
+    static func download(_ preset: TilePreset, z: Int, x: Int, y: Int, url: URL, template: String? = nil, completion: @escaping (Data?) -> Void) {
         var request = URLRequest(url: url, timeoutInterval: 15)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1"
         request.setValue("APRSERJi/\(version) (+https://github.com/kj4dxk/APRSERJi)", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, response, _ in
             if let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
                let data, !data.isEmpty {
-                write(preset, z: z, x: x, y: y, data: data)
+                write(preset, z: z, x: x, y: y, data: data, template: template)
                 completion(data)
             } else {
                 completion(nil)
@@ -95,7 +96,15 @@ enum TileCache {
 }
 
 extension TilePreset {
-    var folder: String { self == .project ? "pdeffenb" : "openstreetmap" }
+    func cacheFolder(template: String?) -> String {
+        switch self {
+        case .project: return "pdeffenb"
+        case .community: return "openstreetmap"
+        case .custom:
+            let hash = SHA256.hash(data: Data((template ?? self.template).utf8))
+            return "custom-" + hash.map { String(format: "%02x", $0) }.joined()
+        }
+    }
     /**
      * The OpenStreetMap Foundation's tile policy forbids bulk downloading from tile.openstreetmap.org, so
      * preloading is offered only for the project's own server. Tiles you view are cached either way.
@@ -107,7 +116,9 @@ extension TilePreset {
 @MainActor
 final class TilePreloader: ObservableObject {
     static let shared = TilePreloader()
-    static let maximumTiles = 5_000
+    static var maximumTiles: Int {
+        min(5000, max(1, UserDefaults.standard.object(forKey: "offlineTileLimit") as? Int ?? 5000))
+    }
 
     @Published private(set) var busy = false
     @Published private(set) var done = 0

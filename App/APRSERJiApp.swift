@@ -9,6 +9,7 @@ struct APRSERJiApp: App {
     @ObservedObject private var model = AprsModel.shared
 
     init() {
+        try? PortableSettingsDisk.loadExternalFile()
         // Become the notification delegate before any notification tap is delivered.
         _ = MessageNotifier.shared
         #if os(iOS)
@@ -98,7 +99,7 @@ final class AprsModel: ObservableObject {
         guard let core, !areas.isEmpty,
               core.startAreas(callsign: account, passcode: passcode, host: host, port: port,
                               areas: Self.encode(areas), extraFilter: WatchList.serverFilter(watch),
-                              backupServers: UserDefaults.standard.string(forKey: "backupServers") ?? "") else { return false }
+                              backupServers: PortableServerPreset.backups()) else { return false }
         session = (account, passcode, host, port)
         self.areas = areas
         self.watch = watch
@@ -184,12 +185,18 @@ private struct StationMap: View {
     @AppStorage("server") private var server = "rotate.aprs2.net"
     @AppStorage("port") private var port = "14580"
     @AppStorage("tilePreset") private var tilePreset: TilePreset = .project
+    @AppStorage("customTileURL") private var customTileURL = ""
+    @AppStorage("mapOnlineEnabled") private var mapOnlineEnabled = true
+    @AppStorage("offlineTilesOnly") private var offlineTilesOnly = false
+    @AppStorage(PortableServerPreset.key) private var serverPresetData = Data()
+    private var serverPresets: [PortableServerPreset] {
+        (try? JSONDecoder().decode([PortableServerPreset].self, from: serverPresetData)) ?? []
+    }
     @StateObject private var gps = GPSTracker()
     @State private var followGPS = true
     @AppStorage("enableSending") private var enableSending = false
     @State private var passcode = ""
     /** Passcode used for the current connection, saved to the Keychain once the server verifies it. */
-    @State private var pendingPasscode: String?
     @State private var hasSavedPasscode = false
     @State private var validationError = false
     @State private var recipient = ""
@@ -355,16 +362,13 @@ private struct StationMap: View {
                 DispatchQueue.global(qos: .utility).async { TileCache.prune(maxBytes: TileCache.budgetBytes) }
                 startBeaconGPSIfNeeded()
                 refreshSavedPasscode()
+                if !Tour.enabled { try? PortableSettingsDisk.saveCurrent() }
                 scheduleAutoConnect()
                 startTour()
             }
             .onChange(of: callsign) { _, _ in refreshSavedPasscode() }
-            .onChange(of: model.status) { _, status in
-                // Only a passcode the server has verified is ever stored.
-                guard status == "Verified", let verified = pendingPasscode else { return }
-                pendingPasscode = nil
-                PasscodeKeychain.save(verified, for: normalizedCallsign(callsign))
-                refreshSavedPasscode()
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+                if !Tour.enabled { PortableSettingsDisk.scheduleSave() }
             }
             .onChange(of: center.latitude) { _, _ in
                 savedLatitude = center.latitude
@@ -448,7 +452,10 @@ private struct StationMap: View {
             .onAppear { keepScreenOn(scenePhase == .active) }
             .onChange(of: scenePhase) { _, phase in
                 keepScreenOn(phase == .active)
-                if phase == .background { gps.stop() }
+                if phase == .background {
+                    gps.stop()
+                    if !Tour.enabled { try? PortableSettingsDisk.saveCurrent() }
+                }
                 if phase == .active { startBeaconGPSIfNeeded() }
                 if phase == .active && tab == 1 { clearUnread() }
             }
@@ -512,7 +519,19 @@ private struct StationMap: View {
                 }
                 GridRow {
                     Text("Server")
-                    TextField("APRS-IS host", text: $server)
+                    HStack {
+                        TextField("APRS-IS host", text: $server)
+                        if !serverPresets.isEmpty {
+                            Menu("Servers") {
+                                ForEach(serverPresets) { preset in
+                                    Button(preset.name) {
+                                        server = preset.host
+                                        port = String(preset.port)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 GridRow {
                     Text("Port")
@@ -526,11 +545,15 @@ private struct StationMap: View {
                     GridRow {
                         Text("Passcode")
                         HStack {
-                            SecureField(hasSavedPasscode ? "Saved in Keychain (type to replace)" : "APRS-IS passcode",
+                            SecureField(hasSavedPasscode ? "Saved in settings.toml (type to replace)" : "APRS-IS passcode",
                                         text: $passcode)
+                                .onSubmit(saveTypedPasscode)
+                            if !passcode.isEmpty {
+                                Button("Save", action: saveTypedPasscode)
+                            }
                             if hasSavedPasscode {
                                 Button("Forget") {
-                                    PasscodeKeychain.delete(for: normalizedCallsign(callsign))
+                                    try? PortableSettingsDisk.save(passcode: nil)
                                     refreshSavedPasscode()
                                 }
                             }
@@ -590,10 +613,12 @@ private struct StationMap: View {
                },
                onMessage: { openChat(with: $0) },
                center: $center, selectedStation: $selectedStation, calloutPoint: $calloutPoint,
-               onAboutPlace: { aboutPlace = PlaceQuery(coordinate: $0) }, zoom: mapZoom)
+               onAboutPlace: { aboutPlace = PlaceQuery(coordinate: $0) }, zoom: mapZoom,
+               tileTemplate: tilePreset == .custom ? customTileURL : nil,
+               tileNetworkAllowed: mapOnlineEnabled && !offlineTilesOnly)
             .overlay { stationBubble }
             .sheet(item: $aboutPlace) { PlaceInfoView(query: $0) }
-            .overlay(alignment: .bottomTrailing) { MapCredits() }
+            .overlay(alignment: .bottomTrailing) { MapCredits(custom: tilePreset == .custom) }
             .overlay(alignment: .top) { mapOverlay }
             .overlay {
                 if extras.measureA != nil && extras.measureB == nil {
@@ -1077,7 +1102,7 @@ private struct StationMap: View {
         autoConnectChecked = true
         let account = normalizedCallsign(callsign)
         guard !model.running, AprsProtocol.shared.validCallsign(value: account),
-              PasscodeKeychain.load(for: account) != nil ||
+              PortableSettingsDisk.load(for: account) != nil ||
               (!enableSending && UserDefaults.standard.object(forKey: "aprsISDeliberatelyDisconnected") != nil)
               else { return }
         autoConnectAt = Date().addingTimeInterval(15)
@@ -1145,7 +1170,6 @@ private struct StationMap: View {
         cancelAutoConnect()
         imported.apply(to: .standard)
         passcode = imported.passcode ?? ""
-        pendingPasscode = nil
         refreshSavedPasscode()
         if imported.values["mapLatitude"] != nil || imported.values["mapLongitude"] != nil {
             let location = Self.savedCenter()
@@ -1155,17 +1179,35 @@ private struct StationMap: View {
         }
     }
 
+    private func saveTypedPasscode() {
+        let account = normalizedCallsign(callsign)
+        let typed = passcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard AprsProtocol.shared.validCallsign(value: account), PortableSettings.validPasscode(typed) else {
+            validationError = true
+            return
+        }
+        callsign = account
+        do {
+            try PortableSettingsDisk.save(passcode: typed)
+            passcode = ""
+            refreshSavedPasscode()
+        } catch {
+            legacyImportStatus = "Unable to save settings.toml."
+        }
+    }
+
     private func refreshSavedPasscode() {
-        hasSavedPasscode = PasscodeKeychain.load(for: normalizedCallsign(callsign)) != nil
+        hasSavedPasscode = PortableSettingsDisk.load(for: normalizedCallsign(callsign)) != nil
     }
 
     private func connect() {
         let account = normalizedCallsign(callsign)
         let typed = passcode.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A newly typed passcode takes precedence over the saved one and replaces it once verified.
-        let credential = typed.isEmpty ? (PasscodeKeychain.load(for: account) ?? "") : typed
+        // The station profile stores newly entered credentials in settings.toml.
+        let credential = typed.isEmpty ? (PortableSettingsDisk.load(for: account) ?? "") : typed
         guard let tcpPort = Int32(port.trimmingCharacters(in: .whitespacesAndNewlines)),
-              !enableSending || (!credential.isEmpty && credential != "-1"),
+              typed.isEmpty || PortableSettings.validPasscode(typed),
+              !enableSending || PortableSettings.validPasscode(credential),
               model.connect(account: account, passcode: enableSending ? credential : "-1",
                             host: server.trimmingCharacters(in: .whitespacesAndNewlines),
                             port: tcpPort, areas: coverageAreas, watch: watchCalls) else {
@@ -1174,7 +1216,11 @@ private struct StationMap: View {
         }
         deliberatelyDisconnected = false
         callsign = account
-        pendingPasscode = enableSending && !typed.isEmpty ? typed : nil
+        if !typed.isEmpty {
+            do { try PortableSettingsDisk.save(passcode: typed) }
+            catch { legacyImportStatus = "Unable to save settings.toml." }
+        }
+        refreshSavedPasscode()
         passcode = ""
     }
 }
@@ -1223,6 +1269,9 @@ private struct RangeField: View {
  launch and then for 5 seconds every 5 minutes.
  */
 private struct MapCredits: View {
+    let custom: Bool
+    @AppStorage("customTileAttribution") private var attribution = "Map tiles"
+    @AppStorage("customTileAttributionURL") private var creditsURL = ""
     static let dedication = "Brought to you by KJ4DXK\nand\nProgrammed by KC9KKO\nIn memory of\nLynn KJ4ERJ"
     /** Set the first time the map is drawn, which is right after launch. */
     private static let launched = Date()
@@ -1242,7 +1291,15 @@ private struct MapCredits: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)
                 }
-                Link("© OpenStreetMap contributors", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+                if custom {
+                    if let url = URL(string: creditsURL), ["http", "https"].contains(url.scheme ?? "") {
+                        Link(attribution, destination: url)
+                    } else {
+                        Text(attribution)
+                    }
+                } else {
+                    Link("© OpenStreetMap contributors", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+                }
             }
             .font(.caption2)
             .padding(5)

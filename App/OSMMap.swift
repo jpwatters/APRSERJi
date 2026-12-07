@@ -5,12 +5,14 @@ import SwiftUI
 enum TilePreset: String, CaseIterable, Identifiable {
     case project = "pdeffenb"
     case community = "OpenStreetMap"
+    case custom = "Custom"
 
     var id: String { rawValue }
     var template: String {
         switch self {
         case .project: return "http://pdeffenb.homeip.net:82/raster/light/{z}/{x}/{y}.png"
         case .community: return "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        case .custom: return UserDefaults.standard.string(forKey: "customTileURL") ?? ""
         }
     }
 }
@@ -18,19 +20,28 @@ enum TilePreset: String, CaseIterable, Identifiable {
 private final class OSMTiles: MKTileOverlay {
     let preset: TilePreset
 
-    init(preset: TilePreset) {
+    let template: String
+    let networkAllowed: Bool
+
+    init(preset: TilePreset, template: String, networkAllowed: Bool) {
         self.preset = preset
-        super.init(urlTemplate: preset.template)
+        self.template = template
+        self.networkAllowed = networkAllowed
+        super.init(urlTemplate: template)
     }
 
     override func loadTile(at path: MKTileOverlayPath, result: @escaping (Data?, (any Error)?) -> Void) {
         // A recently cached tile is used as is; an older one only when the network fails (offline use).
-        let cached = TileCache.read(preset, z: path.z, x: path.x, y: path.y)
+        let cached = TileCache.read(preset, z: path.z, x: path.x, y: path.y, template: template)
+        guard networkAllowed, PortableSettings.validTileTemplate(template) else {
+            result(cached?.data, nil)
+            return
+        }
         if let cached, cached.age < TileCache.freshSeconds {
             result(cached.data, nil)
             return
         }
-        TileCache.download(preset, z: path.z, x: path.x, y: path.y, url: url(forTilePath: path)) { data in
+        TileCache.download(preset, z: path.z, x: path.x, y: path.y, url: url(forTilePath: path), template: template) { data in
             if let data {
                 result(data, nil)
             } else if let cached {
@@ -236,6 +247,8 @@ struct OSMMap: NativeMapRepresentable {
     var onAboutPlace: ((CLLocationCoordinate2D) -> Void)? = nil
     /** A one-shot zoom request (from the CAT command MP). */
     var zoom: MapZoom? = nil
+    var tileTemplate: String? = nil
+    var tileNetworkAllowed: Bool = true
 
     #if os(macOS)
     func makeNSView(context: Context) -> MKMapView { makeMap(context.coordinator) }
@@ -280,6 +293,8 @@ struct OSMMap: NativeMapRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate {
         private var parent: OSMMap
         private var source: TilePreset?
+        private var sourceTemplate: String?
+        private var sourceNetworkAllowed: Bool?
         private var tiles: OSMTiles?
         private var markers: [String: StationAnnotation] = [:]
         private var focusID: UUID?
@@ -314,14 +329,17 @@ struct OSMMap: NativeMapRepresentable {
 
         func update(_ map: MKMapView, with parent: OSMMap) {
             self.parent = parent
-            if source != parent.preset {
-                let overlay = OSMTiles(preset: parent.preset)
+            let template = parent.tileTemplate ?? parent.preset.template
+            if source != parent.preset || sourceTemplate != template || sourceNetworkAllowed != parent.tileNetworkAllowed {
+                let overlay = OSMTiles(preset: parent.preset, template: template, networkAllowed: parent.tileNetworkAllowed)
                 overlay.canReplaceMapContent = true
                 overlay.maximumZ = 19
                 if let tiles { map.removeOverlay(tiles) }
                 map.insertOverlay(overlay, at: 0, level: .aboveLabels)
                 tiles = overlay
                 source = parent.preset
+                sourceTemplate = template
+                sourceNetworkAllowed = parent.tileNetworkAllowed
             }
             mapView = map
             updateReference(on: map)

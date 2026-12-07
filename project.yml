@@ -7,10 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.18"
-    CURRENT_PROJECT_VERSION: "22"
-    # Stable signing with KC9KKO's team keeps Keychain access approved between builds.
-    DEVELOPMENT_TEAM: 7Q943H255L
+    MARKETING_VERSION: "0.5.19"
+    CURRENT_PROJECT_VERSION: "23"
     CODE_SIGN_STYLE: Automatic
 packages:
   TOMLKit:
@@ -29,6 +27,7 @@ targets:
         CFBundleName: APRSERJi
         NSLocationWhenInUseUsageDescription: &locationUsage APRSERJi uses your location to show and follow your GPS track while the app is open.
         NSAppTransportSecurity: &tileTransport
+          NSAllowsLocalNetworking: true
           NSExceptionDomains:
             pdeffenb.homeip.net:
               NSExceptionAllowsInsecureHTTPLoads: true
@@ -52,7 +51,7 @@ targets:
           subpath: $(CONTENTS_FOLDER_PATH)/Watch
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kc9kko.APRSERJi
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: APRSERJi
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
@@ -80,7 +79,7 @@ targets:
         com.apple.security.personal-information.location: true
         # Gives the app its own data-protection keychain group, so the passcode needs no approval prompt.
         keychain-access-groups:
-          - $(AppIdentifierPrefix)com.kc9kko.APRSERJi
+          - $(AppIdentifierPrefix)org.aprserji.app
     sources: [App]
     dependencies:
       - package: TOMLKit
@@ -89,7 +88,7 @@ targets:
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kc9kko.APRSERJi
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: APRSERJi
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
@@ -103,13 +102,13 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDisplayName: APRSERJi
         WKApplication: true
-        WKCompanionAppBundleIdentifier: com.kc9kko.APRSERJi
+        WKCompanionAppBundleIdentifier: org.aprserji.app
         WKRunsIndependentlyOfCompanionApp: false
         NSLocationWhenInUseUsageDescription: APRSERJi uses your Watch's location for Beacon now, so the iPhone can send your position even when it has no recent fix.
     sources: [Watch, WatchShared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kc9kko.APRSERJi.watchkitapp
+        PRODUCT_BUNDLE_IDENTIFIER: org.aprserji.app.watchkitapp
         PRODUCT_NAME: APRSERJi-Watch
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

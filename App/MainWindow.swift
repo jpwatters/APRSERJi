@@ -113,7 +113,12 @@ final class AppQuitSaver: NSObject {
     func install() {
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
-                                                          queue: .main) { _ in MainWindow.save() }
+                                                          queue: .main) { _ in
+            MainActor.assumeIsolated {
+                MainWindow.save()
+                if !Tour.enabled { try? PortableSettingsDisk.saveCurrent() }
+            }
+        }
     }
 }
 #endif

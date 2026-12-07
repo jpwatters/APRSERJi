@@ -285,6 +285,7 @@ struct ObjectsView: View {
     let mapCenter: CLLocationCoordinate2D
     let myPosition: CLLocationCoordinate2D?
     @State private var objects: [ObjectSetting] = SavedList.load("ownObjects")
+    @AppStorage("ownObjects") private var storedObjects = Data()
     @State private var editing: ObjectSetting?
 
     var body: some View {
@@ -334,6 +335,7 @@ struct ObjectsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Objects & bulletins")
+        .onChange(of: storedObjects) { _, _ in objects = SavedList.load("ownObjects") }
         .sheet(item: $editing) { object in
             ObjectEditor(object: object, mapCenter: mapCenter, myPosition: myPosition, onSave: { saved in
                 if let i = objects.firstIndex(where: { $0.id == saved.id }) { objects[i] = saved } else { objects.append(saved) }
@@ -456,6 +458,7 @@ private struct ObjectEditor: View {
 struct ScheduledBulletinsSection: View {
     let core: AppleAprs
     @State private var bulletins: [BulletinSetting] = SavedList.load("scheduledBulletins")
+    @AppStorage("scheduledBulletins") private var storedBulletins = Data()
 
     var body: some View {
         Section {
@@ -485,7 +488,11 @@ struct ScheduledBulletinsSection: View {
         } header: { Text("Scheduled bulletins") } footer: {
             Text("Bulletins appear on every station's bulletin board in range: BLN0 to BLN9 for general news, a group (BLN1CLUB) for a club or event.")
         }
-        .onChange(of: bulletins) { _, list in SavedList.save(list, "scheduledBulletins") }
+        .onChange(of: bulletins) { _, list in
+            let saved: [BulletinSetting] = SavedList.load("scheduledBulletins")
+            if list != saved { SavedList.save(list, "scheduledBulletins") }
+        }
+        .onChange(of: storedBulletins) { _, _ in bulletins = SavedList.load("scheduledBulletins") }
     }
 }
 

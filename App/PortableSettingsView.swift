@@ -23,7 +23,7 @@ struct PortableSettingsSection: View {
     let onImport: (PortableSettings.Import) -> Void
     @State private var importing = false
     @State private var exporting = false
-    @State private var includePasscode = false
+
     @State private var exportFile = PortableSettingsFile("")
     @State private var status: String?
 
@@ -31,18 +31,18 @@ struct PortableSettingsSection: View {
         Section {
             Button("Import settings.toml…") { importing = true }
                 .disabled(!disconnected)
-            Toggle("Include saved APRS-IS passcode in export", isOn: $includePasscode)
+
             Button("Export settings.toml…", action: export)
             if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
         } header: {
             Text("Portable settings")
         } footer: {
-            Text("Use the file with APRSERJ64. Import while disconnected. Review imported ports and turn beaconing on when ready. Exported files can contain credentials from the original desktop file.")
+            Text("Use the file with APRSERJ64. Import while disconnected. Review ports and beaconing before connecting. The passcode is saved and exported in plaintext.")
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], onCompletion: importFile)
         .fileExporter(isPresented: $exporting, document: exportFile, contentType: .data, defaultFilename: "settings.toml") { result in
             exportFile = PortableSettingsFile("")
-            includePasscode = false
+
             if case .success = result { status = "Settings exported." }
             if case .failure = result { status = "Couldn’t export settings.toml." }
         }
@@ -62,8 +62,11 @@ struct PortableSettingsSection: View {
                   let text = String(data: data, encoding: .utf8) else { throw PortableSettings.Problem.file }
             let imported = try PortableSettings.load(text)
             let ports = try PortablePortSettings.read(from: imported.template)
+            let collections = try PortableCollections.read(imported.template)
             onImport(imported)
-            if !ports.isEmpty { PortablePortSettings.apply(ports) }
+            PortablePortSettings.apply(ports)
+            collections.apply()
+            try PortableSettingsDisk.save(passcode: imported.passcode, replacing: true)
             status = "Settings imported. Review connections and beaconing before use."
         } catch let problem as PortableSettings.Problem {
             status = problem.localizedDescription
@@ -76,9 +79,8 @@ struct PortableSettingsSection: View {
         do {
             let defaults = UserDefaults.standard
             let account = normalizedCallsign(defaults.string(forKey: "callsign") ?? "")
-            let passcode = includePasscode ? PasscodeKeychain.load(for: account) : nil
-            let text = try PortableSettings.export(from: defaults, passcode: passcode)
-            exportFile = PortableSettingsFile(try PortablePortSettings.write(into: text, ports: PortStore.load(defaults)))
+            let passcode = PortableSettingsDisk.load(for: account)
+            exportFile = PortableSettingsFile(try PortableSettingsDisk.snapshot(passcode: passcode))
             exporting = true
         } catch {
             status = (error as? PortableSettings.Problem)?.localizedDescription ?? "Unable to prepare settings.toml."
@@ -86,7 +88,41 @@ struct PortableSettingsSection: View {
     }
 }
 
-private enum PortablePortSettings {
+struct PortableServerEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var servers: [PortableServerPreset] = SavedList.load(PortableServerPreset.key)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                ForEach(servers.indices, id: \.self) { index in
+                    Section {
+                        TextField("Name", text: $servers[index].name)
+                        TextField("Host", text: $servers[index].host)
+                        TextField("Port", value: $servers[index].port, format: .number.grouping(.never))
+                        Button("Remove server", role: .destructive) { servers.remove(at: index) }
+                    }
+                }
+                Button("Add server") { servers.append(.init(name: "", host: "", port: 14580)) }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("APRS-IS server presets")
+            .toolbar {
+                Button("Cancel") { dismiss() }
+                Button("Save") {
+                    SavedList.save(servers, PortableServerPreset.key)
+                    dismiss()
+                }
+                .disabled(!servers.allSatisfy(\.valid) || Set(servers.map(\.name)).count != servers.count)
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 410, minHeight: 330)
+        #endif
+    }
+}
+
+enum PortablePortSettings {
     private static let profiles: [String: TncProfile] = [
         "Simply(KISS)": .simplyKiss, "KISS": .kiss, "AGW": .agw, "TEXT": .tnc2,
         "KWD700(KISS)": .kenwood, "AEA PK-88 (KISS)": .pk88
@@ -127,6 +163,12 @@ private enum PortablePortSettings {
             port.transmit = profile != .tnc2 && (entry["transmit"]?.bool ?? true)
             port.beacons = entry["beacon"]?.bool ?? true
             port.path = entry["beacon_path"]?.string ?? port.path
+            port.igateToInternet = entry["rf_to_is"]?.bool ?? false
+            port.igateToRadio = entry["is_to_rf"]?.bool ?? false
+            port.digipeat = entry["digipeater"]?.bool ?? false
+            if let transforms = entry["digi_transforms"]?.array {
+                port.transforms = transforms.compactMap(\.string).joined(separator: "\n")
+            }
             ports.append(port)
         }
         return ports
@@ -145,6 +187,10 @@ private enum PortablePortSettings {
                 existing.transmit = port.transmit
                 existing.beacons = port.beacons
                 existing.path = port.path
+                existing.igateToInternet = port.igateToInternet
+                existing.igateToRadio = port.igateToRadio
+                existing.digipeat = port.digipeat
+                existing.transforms = port.transforms
                 saved[index] = existing
             } else if !saved.contains(where: { $0.name == port.name }) {
                 saved.append(port)
@@ -174,10 +220,13 @@ private enum PortablePortSettings {
             entry["transmit"] = port.transmit
             entry["beacon"] = port.beacons
             entry["beacon_path"] = port.path
+            entry["rf_to_is"] = port.igateToInternet
+            entry["is_to_rf"] = port.igateToRadio
+            entry["digipeater"] = port.digipeat
+            let transforms = port.transforms.components(separatedBy: .newlines).filter { !$0.isEmpty }
+            entry["digi_transforms"] = TOMLArray(transforms.map { $0 as TOMLValueConvertible })
             if old == nil {
                 entry["enabled"] = port.enabled
-                entry["rf_to_is"] = port.igateToInternet
-                entry["is_to_rf"] = port.igateToRadio
                 result.append(entry)
             }
         }

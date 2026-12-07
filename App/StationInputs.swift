@@ -249,6 +249,9 @@ struct ServicesSections: View {
     @AppStorage("syslogPort") private var syslogPort = 514
     @AppStorage("archiveDays") private var archiveDays = 30
     @AppStorage("restoreStationMinutes") private var restoreStationMinutes = 60
+    @AppStorage("portableServerFailover") private var portableServerFailover = false
+    @AppStorage(PortableServerPreset.key) private var portableServerData = Data()
+    @State private var editingServerPresets = false
     @AppStorage("regionalFeedEnabled") private var regionalFeedEnabled = false
     @AppStorage("regionalFeedEndpoint") private var regionalFeedEndpoint = ""
     @AppStorage("regionalFeedFilter") private var regionalFeedFilter = ""
@@ -275,7 +278,15 @@ struct ServicesSections: View {
         }
 
         Section {
-            TextField("Backup servers (host:port, comma separated)", text: $backupServers)
+            Button("Edit APRS-IS server presets…") { editingServerPresets = true }
+                .sheet(isPresented: $editingServerPresets) {
+                    PortableServerEditor()
+                }
+            if portableServerData.isEmpty {
+                TextField("Backup servers (host:port, comma separated)", text: $backupServers)
+            } else {
+                Toggle("Try other server presets if the current server fails", isOn: $portableServerFailover)
+            }
             Toggle("Receive a regional APRS-IS feed", isOn: $regionalFeedEnabled)
             if regionalFeedEnabled {
                 TextField("Feed server (host:port)", text: $regionalFeedEndpoint)

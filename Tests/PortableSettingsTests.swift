@@ -52,6 +52,8 @@ final class PortableSettingsTests: XCTestCase {
             imported.apply(to: defaults)
             XCTAssertEqual(defaults.string(forKey: "callsign"), "N0ABC-9")
             XCTAssertEqual(defaults.string(forKey: "port"), "14581")
+            XCTAssertEqual(defaults.string(forKey: "tilePreset"), "Custom")
+            XCTAssertEqual(defaults.string(forKey: "customTileURL"), "https://tiles.example.invalid/{z}/{x}/{y}")
             XCTAssertTrue(defaults.bool(forKey: "useMetric"))
             XCTAssertTrue(defaults.bool(forKey: "aprsISDeliberatelyDisconnected"))
             defaults.set("rotate.example.invalid", forKey: "server")
@@ -83,6 +85,9 @@ final class PortableSettingsTests: XCTestCase {
             defaults.set("315", forKey: "fixedAltitudeMeters")
             defaults.set("Fixed position", forKey: "beaconSource")
             let exported = try PortableSettings.export(from: defaults, passcode: "12345")
+            let saved = try PortableSettings.storedCredential(in: exported)
+            XCTAssertEqual(saved.callsign, "N0ABC")
+            XCTAssertEqual(saved.passcode, "12345")
             let imported = try PortableSettings.load(exported)
             XCTAssertEqual(imported.passcode, "12345")
             XCTAssertEqual(imported.values["mapLatitude"] as? Double, 38.2)
@@ -104,6 +109,38 @@ final class PortableSettingsTests: XCTestCase {
             """)
         XCTAssertEqual(imported.values["rangeCenterMiles"] as? Int, 75)
         XCTAssertEqual(imported.values["restoreStationMinutes"] as? Int, 0)
+    }
+
+    func testAppleAndDesktopShareCompatibleBeaconAndTrackSettings() throws {
+        try withDefaults { defaults in
+            let imported = try PortableSettings.load("""
+                [beacon]
+                smart = true
+                minimum_seconds = 20
+                maximum_seconds = 600
+                smart_slow_knots = 5
+                comments = ["First", "Second"]
+                selected_comment = 1
+                [logging]
+                csv = false
+                gpx = true
+                calls = ["N0ABC-9"]
+                [weather]
+                radar_enabled = true
+                radar_opacity = 0.6
+                """)
+            imported.apply(to: defaults)
+            XCTAssertEqual(defaults.string(forKey: "beaconMode"), "SmartBeaconing")
+            XCTAssertEqual(defaults.string(forKey: "beaconComment"), "Second")
+            XCTAssertEqual(defaults.integer(forKey: "smartMinSeconds"), 20)
+            XCTAssertEqual(defaults.integer(forKey: "smartSlowSeconds"), 600)
+            XCTAssertTrue(defaults.bool(forKey: "trackLogGPX"))
+            XCTAssertFalse(defaults.bool(forKey: "trackLogCSV"))
+            let output = try TOMLTable(string: PortableSettings.export(from: defaults))
+            XCTAssertEqual(output["beacon"]?["comments"]?[0]?.string, "First")
+            XCTAssertEqual(output["beacon"]?["comments"]?[1]?.string, "Second")
+            XCTAssertEqual(output["logging"]?["calls"]?[0]?.string, "N0ABC-9")
+        }
     }
 
     func testRejectsMalformedFilesAndInvalidSharedValuesBeforeApplying() throws {
