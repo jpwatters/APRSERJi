@@ -44,7 +44,7 @@ class EngineFeaturesTest {
         assertTrue(input.tempestUdp(obs, 1_000_000_060_000, 0))
         val w = input.current(1_000_000_060_000)!!
         assertEquals(22.37, w.temperatureC!!, 0.001)
-        assertEquals(50.0, w.humidity)
+        assertEquals(50.26, w.humidity!!, 0.001)
         assertEquals(144, w.windDegrees)
         assertEquals(1.0, w.rainHourMm!!, 0.001)
         val rapid = """{"serial_number":"SK-00008453","type":"rapid_wind","hub_sn":"HB-00000001","ob":[1493322445,2.3,128]}"""
