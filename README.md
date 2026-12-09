@@ -94,9 +94,9 @@ Every raw packet received and sent, labeled by port and direction. Filter by por
 
 <img src="docs/images/10-tools-packet-monitor.jpg" width="760" alt="Packet monitor">
 
-### Send email
+### Send email or iMessage
 
-Sends an email over APRS through the EMAIL-2 gateway. Messages up to 300 characters are split into numbered parts, and replies come back as APRS messages.
+**Send by** picks the route. **APRS email (gateway)** sends over APRS through the EMAIL-2 gateway, so it works by radio without internet; messages up to 300 characters are split into numbered parts, and replies come back as APRS messages. **Messages (iMessage)** and **Mail** open this device's Messages or Mail app with the text filled in, to send from there over the internet.
 
 <img src="docs/images/11-tools-send-email.jpg" width="760" alt="Send email">
 
@@ -183,7 +183,7 @@ A searchable list of everything heard on APRS-IS and RF (every search field in t
 
 ### Messages
 
-Two-way messaging with acknowledgments and retries, over APRS-IS, the radio, or both. Each conversation has a route — **Best** (the radio when the station was heard there recently, otherwise APRS-IS), **Radio only** or **APRS-IS only** — and an acknowledgment switch. Messages up to 300 characters are split into numbered parts, each acknowledged on its own. **Queue** saves a message even while disconnected; the outbox survives restarts. Messages that weren't acknowledged can be retried, and the location button inserts your position and grid square. New messages raise a notification and an unread badge; tapping the notification opens the conversation. Tools ▸ **Send email** sends through an APRS email gateway (EMAIL-2), splitting long mail into numbered parts.
+Two-way messaging with acknowledgments and retries, over APRS-IS, the radio, or both. Each conversation has a route — **Best** (the radio when the station was heard there recently, otherwise APRS-IS), **Radio only** or **APRS-IS only** — and an acknowledgment switch. Messages up to 300 characters are split into numbered parts, each acknowledged on its own. **Queue** saves a message even while disconnected; the outbox survives restarts. Messages that weren't acknowledged can be retried, and the location button inserts your position and grid square. New messages raise a notification and an unread badge; tapping the notification opens the conversation. Tools ▸ **Send email or iMessage** sends through an APRS email gateway (EMAIL-2), splitting long mail into numbered parts, or opens Messages or Mail.
 
 ### Bulletins
 

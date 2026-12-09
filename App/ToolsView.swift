@@ -1,4 +1,7 @@
 import AprsCore
+#if os(macOS)
+import AppKit
+#endif
 import Charts
 import CoreLocation
 import SwiftUI
@@ -15,7 +18,7 @@ enum ToolPage: String, CaseIterable, Hashable {
         case .objects: return "Objects, items & bulletins"
         case .beaconJournal: return "Beacon journal"
         case .packetMonitor: return "Packet monitor"
-        case .email: return "Send email"
+        case .email: return "Send email or iMessage"
         case .frequencies: return "Frequencies"
         case .platforms: return "Platforms (radios & software)"
         case .dx: return "RF DX"
@@ -215,36 +218,108 @@ struct BeaconJournalView: View {
     }
 }
 
+/** How Send email sends: over APRS through an email gateway, or with this device's Messages or Mail app. */
+enum SendRoute: String, CaseIterable, Identifiable {
+    case aprs, messages, mail
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .aprs: return "APRS email (gateway)"
+        case .messages: return "Messages (iMessage)"
+        case .mail: return "Mail"
+        }
+    }
+}
+
 struct EmailView: View {
     let core: AppleAprs
     @AppStorage("callsign") private var callsign = ""
     @AppStorage("emailGateway") private var gateway = "EMAIL-2"
+    @AppStorage("emailRoute") private var routeRaw = SendRoute.aprs.rawValue
     @State private var address = ""
     @State private var bodyText = ""
     @State private var result: String?
+    @Environment(\.openURL) private var openURL
+
+    private var route: SendRoute { SendRoute(rawValue: routeRaw) ?? .aprs }
 
     var body: some View {
         Form {
-            TextField("To (email address)", text: $address)
-            TextField("Message", text: $bodyText, axis: .vertical).lineLimit(3...8)
-            Text("\(bodyText.count)/300").font(.caption).foregroundStyle(.secondary)
-            TextField("Gateway", text: $gateway)
-            Button("Send") {
-                Task {
-                    let ok = (try? await core.email(account: normalizedCallsign(callsign), gateway: gateway, address: address, body: bodyText))?.boolValue ?? false
-                    result = ok ? "Queued in Messages (to \(gateway))." : "Check the address and text (up to 300 printable characters, no { | ~)."
-                    if ok { bodyText = "" }
-                }
+            Picker("Send by", selection: $routeRaw) {
+                ForEach(SendRoute.allCases) { Text($0.title).tag($0.rawValue) }
             }
-            .disabled(address.isEmpty || bodyText.isEmpty || callsign.isEmpty)
+            .pickerStyle(.menu)
+            .onChange(of: routeRaw) { _, _ in result = nil }
+            TextField(route == .messages ? "To (phone number or Apple Account email)" : "To (email address)", text: $address)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(route == .messages ? .default : .emailAddress)
+                #endif
+            TextField("Message", text: $bodyText, axis: .vertical).lineLimit(3...8)
+            if route == .aprs {
+                Text("\(bodyText.count)/300").font(.caption).foregroundStyle(.secondary)
+                TextField("Gateway", text: $gateway)
+            }
+            Button(route == .aprs ? "Send" : "Open in \(route == .messages ? "Messages" : "Mail")") { send() }
+                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || bodyText.isEmpty
+                          || (route == .aprs && callsign.isEmpty))
             if let result { Text(result).font(.caption) }
             Section {
-                Text("Long messages are split into numbered parts, each carrying the address. EMAIL-2 replies come back as messages; they need a verified login or a radio port.")
-                    .font(.caption).foregroundStyle(.secondary)
+                switch route {
+                case .aprs:
+                    Text("Sent over APRS, so it works by radio without internet. Long messages are split into numbered parts, each carrying the address. EMAIL-2 replies come back as messages; they need a verified login or a radio port.")
+                case .messages:
+                    Text("Opens Messages with the text filled in; Messages sends it as an iMessage, or as a text if the recipient doesn't use iMessage. Needs internet or cell service, not APRS.")
+                case .mail:
+                    Text("Opens Mail with the text filled in, to send from your own email account. Needs internet, not APRS.")
+                }
             }
+            .font(.caption).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
-        .navigationTitle("Send email")
+        .navigationTitle("Send email or iMessage")
+    }
+
+    private func send() {
+        let to = address.trimmingCharacters(in: .whitespaces)
+        switch route {
+        case .aprs:
+            Task {
+                let ok = (try? await core.email(account: normalizedCallsign(callsign), gateway: gateway, address: to, body: bodyText))?.boolValue ?? false
+                result = ok ? "Queued in Messages (to \(gateway))." : "Check the address and text (up to 300 printable characters, no { | ~)."
+                if ok { bodyText = "" }
+            }
+        case .messages:
+            #if os(macOS)
+            if let service = NSSharingService(named: .composeMessage), service.canPerform(withItems: [bodyText]) {
+                service.recipients = [to]
+                service.perform(withItems: [bodyText])
+                result = "Opened in Messages; press Return there to send."
+            } else {
+                result = "Messages isn't available on this Mac."
+            }
+            #else
+            open(URL(string: "sms:\(Self.escape(to))&body=\(Self.escape(bodyText))"), app: "Messages")
+            #endif
+        case .mail:
+            let subject = callsign.isEmpty ? "APRSERJi" : "From \(normalizedCallsign(callsign))"
+            open(URL(string: "mailto:\(Self.escape(to, keeping: "@"))?subject=\(Self.escape(subject))&body=\(Self.escape(bodyText))"),
+                 app: "Mail")
+        }
+    }
+
+    private func open(_ url: URL?, app: String) {
+        guard let url else { result = "Check the address."; return }
+        openURL(url) { accepted in
+            result = accepted ? "Opened in \(app); send it from there." : "\(app) isn't available on this device."
+        }
+    }
+
+    /** Percent-encodes everything but letters, digits and -._~ (and [keeping]), so &, ?, + and = stay literal. */
+    private static func escape(_ text: String, keeping extra: String = "") -> String {
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~" + extra)
+        return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 }
 
