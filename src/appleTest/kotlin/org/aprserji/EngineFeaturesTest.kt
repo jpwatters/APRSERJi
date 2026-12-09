@@ -30,9 +30,9 @@ class EngineFeaturesTest {
 
     @Test
     fun formatsWeatherFieldsInAprsUnits() {
-        val w = LocalWeather("test", 0, 20.0, 55, 1013.2, 180, 4.4704, 8.9408, 2.54, 5.08, 1.27, null)
+        val w = LocalWeather("test", 0, 20.0, 55.0, 1013.2, 180, 4.4704, 8.9408, 2.54, 5.08, 1.27, null)
         assertEquals("180/010g020t068r010p020P005h55b10132", WeatherInput.aprsFields(w))
-        val calm = LocalWeather("test", 0, -5.0, 100, null, null, null, null, null, null, null, null)
+        val calm = LocalWeather("test", 0, -5.0, 100.0, null, null, null, null, null, null, null, null)
         assertEquals(".../...g...t023h00", WeatherInput.aprsFields(calm))
     }
 
@@ -44,7 +44,7 @@ class EngineFeaturesTest {
         assertTrue(input.tempestUdp(obs, 1_000_000_060_000, 0))
         val w = input.current(1_000_000_060_000)!!
         assertEquals(22.37, w.temperatureC!!, 0.001)
-        assertEquals(50, w.humidity)
+        assertEquals(50.0, w.humidity)
         assertEquals(144, w.windDegrees)
         assertEquals(1.0, w.rainHourMm!!, 0.001)
         val rapid = """{"serial_number":"SK-00008453","type":"rapid_wind","hub_sn":"HB-00000001","ob":[1493322445,2.3,128]}"""
@@ -64,7 +64,7 @@ class EngineFeaturesTest {
         assertFalse(input.text(text, stamp + 901_000))
         val w = input.latest!!
         assertEquals(272, w.windDegrees)
-        assertEquals(61, w.humidity)
+        assertEquals(61.0, w.humidity)
         assertEquals(1015.0, w.pressureHpa!!, 0.01)
         assertEquals(20.555, w.temperatureC!!, 0.01)
     }

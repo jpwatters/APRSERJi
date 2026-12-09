@@ -35,7 +35,7 @@ class PacketInsightsTest {
         val wx = byCall.getValue("N0WX")
         assertEquals("weather", wx.kind)
         assertTrue(wx.hasWeather)
-        assertEquals(55, wx.humidity)
+        assertEquals(55.0, wx.humidity)
         assertNotNull(wx.temperatureC)
         assertEquals(180, wx.windDegrees)
 
@@ -77,6 +77,19 @@ class PacketInsightsTest {
         assertEquals(13.8, report.channels[0].value!!, 0.001)
         assertEquals("Door", report.bits[0].name)
         assertTrue(report.bits[0].set)
+    }
+
+    @Test
+    fun packetTrialPreservesMissingBitsAndInternetTelemetry() {
+        val insights = PacketInsights()
+        insights.receive("IK1NHL-7>APLRT1,WIDE1-1,qAR,IK1NHL-10:=/8@y@PGC&>8kQ|'5%V|", null, 1)
+        insights.receive("EL-OE4XBJ>RXTLM-1,TCPIP,qAR,OE4XBJ:T#446,0.00,0.01,0,1,0.0,00000000,TetraLogic", null, 2)
+        val reports=insights.telemetry()
+        assertTrue(reports.getValue("IK1NHL-7").bits.isEmpty())
+        val reported=reports.getValue("EL-OE4XBJ")
+        assertEquals(8, reported.bits.size)
+        assertTrue(reported.bits.none { it.set })
+        assertEquals(0.01, reported.channels[1].raw)
     }
 
     @Test

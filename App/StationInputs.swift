@@ -213,7 +213,7 @@ struct WeatherStationSections: View {
     private func summary(_ w: LocalWeather) -> String {
         var parts: [String] = []
         if let t = w.temperatureC?.doubleValue { parts.append(Units.temperature(t, metric: metric)) }
-        if let h = w.humidity?.intValue { parts.append("\(h)%") }
+        if let h = w.humidity?.doubleValue { parts.append("\(h.formatted(.number.precision(.fractionLength(0...1))))%") }
         if let s = w.windMps?.doubleValue {
             parts.append("wind \(Units.speed(kph: s * 3.6, metric: metric))" + (w.windDegrees.map { " \(Units.compass(Double($0.intValue)))" } ?? ""))
         }

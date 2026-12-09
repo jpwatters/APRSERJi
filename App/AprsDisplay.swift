@@ -72,6 +72,7 @@ enum AprsSymbol {
         "n": Info(name: "Node", image: "point.3.connected.trianglepath.dotted"),
         "r": Info(name: "Restroom", image: "figure.dress.line.vertical.figure"),
         "u": Info(name: "Truck", image: "box.truck.fill"),
+        "t": Info(name: "Tornado", image: "tornado"),
         "w": Info(name: "Flooding", image: "water.waves"),
     ]
 

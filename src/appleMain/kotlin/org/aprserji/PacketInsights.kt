@@ -36,7 +36,7 @@ data class StationDetail(
     val windDegrees: Int?,
     val windKph: Double?,
     val gustKph: Double?,
-    val humidity: Int?,
+    val humidity: Double?,
     val pressureHpa: Double?,
     val rainHourMm: Double?,
     val rainDayMm: Double?,
@@ -310,7 +310,7 @@ class PacketInsights(private val ttlMillis: Long = 1_800_000, private val maxEnt
             TelemetryChannel(names.getOrNull(index)?.ifBlank { null } ?: "A${index + 1}",
                 units.getOrNull(index).orEmpty(), raw, AprsObservations.engineering(raw, index, defs["EQNS"]))
         }
-        val bits = sample.bits.mapIndexed { index, c ->
+        val bits = sample.bits.orEmpty().mapIndexed { index, c ->
             val set = c == '1'
             TelemetryBit(names.getOrNull(5 + index)?.ifBlank { null } ?: "B${index + 1}", set,
                 set == (sense.getOrNull(index) != '0'))

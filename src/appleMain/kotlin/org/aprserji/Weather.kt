@@ -9,7 +9,7 @@ data class LocalWeather(
     val source: String,
     val timeMillis: Long,
     val temperatureC: Double?,
-    val humidity: Int?,
+    val humidity: Double?,
     val pressureHpa: Double?,
     val windDegrees: Int?,
     val windMps: Double?,
@@ -49,7 +49,7 @@ class WeatherInput {
         latest = LocalWeather(
             source = "Tempest " + (string(json, "serial_number") ?: ""),
             timeMillis = nowMillis,
-            temperatureC = obs[7], humidity = obs[8]?.roundToInt(), pressureHpa = obs[6]?.let { stationToSeaLevel(it) },
+            temperatureC = obs[7], humidity = obs[8], pressureHpa = obs[6]?.let { stationToSeaLevel(it) },
             windDegrees = obs[4]?.roundToInt(), windMps = obs[2], gustMps = obs[3],
             rainHourMm = rainSince(nowMillis - 3_600_000), rain24hMm = rainSince(nowMillis - 86_400_000),
             rainMidnightMm = midnightRain, luminosityWm2 = obs[11],
@@ -70,7 +70,7 @@ class WeatherInput {
         val temperature = n("air_temperature") ?: return false
         latest = LocalWeather(
             source = "Tempest (WeatherFlow cloud)", timeMillis = nowMillis, temperatureC = temperature,
-            humidity = n("relative_humidity")?.roundToInt(),
+            humidity = n("relative_humidity"),
             pressureHpa = n("sea_level_pressure") ?: n("barometric_pressure"),
             windDegrees = n("wind_direction")?.roundToInt(), windMps = n("wind_avg"), gustMps = n("wind_gust"),
             rainHourMm = n("precip_accum_last_1hr"), rain24hMm = n("precip_accum_last_24hr") ?: n("precip_accum_local_day"),
@@ -87,7 +87,7 @@ class WeatherInput {
         val temperature = number(json, "temperature_c")
         val wind = number(json, "wind_speed_mps")
         if (temperature == null && wind == null) return false
-        latest = LocalWeather("JSON", nowMillis, temperature, number(json, "humidity")?.roundToInt(),
+        latest = LocalWeather("JSON", nowMillis, temperature, number(json, "humidity"),
             number(json, "pressure_hpa"), number(json, "wind_direction")?.roundToInt(), wind,
             number(json, "wind_gust_mps"), number(json, "rain_1h_mm"), number(json, "rain_24h_mm"),
             number(json, "rain_midnight_mm"), null)
@@ -120,7 +120,7 @@ class WeatherInput {
             fun field(tag: Char, digits: Int) = Regex("$tag(-?\\d{1,$digits})").find(rest)?.groupValues?.get(1)?.toDoubleOrNull()
             latest = LocalWeather(
                 "wxnow.txt", nowMillis, field('t', 3)?.let { (it - 32) * 5 / 9 },
-                field('h', 2)?.roundToInt()?.let { if (it == 0) 100 else it }, field('b', 5)?.div(10),
+                field('h', 2)?.let { if (it == 0.0) 100.0 else it }, field('b', 5)?.div(10),
                 m.groupValues[1].toIntOrNull(), m.groupValues[2].toDoubleOrNull()?.times(0.44704),
                 field('g', 3)?.times(0.44704), field('r', 3)?.times(0.254), field('p', 3)?.times(0.254),
                 field('P', 3)?.times(0.254), field('L', 3),
@@ -180,7 +180,7 @@ class WeatherInput {
             w.rainHourMm?.let { sb.append('r').append(pad((it / 0.254).roundToInt().coerceIn(0, 999), 3)) }
             w.rain24hMm?.let { sb.append('p').append(pad((it / 0.254).roundToInt().coerceIn(0, 999), 3)) }
             w.rainMidnightMm?.let { sb.append('P').append(pad((it / 0.254).roundToInt().coerceIn(0, 999), 3)) }
-            w.humidity?.let { sb.append('h').append(pad((if (it >= 100) 0 else it).coerceIn(0, 99), 2)) }
+            w.humidity?.takeIf { it > 0.0 && it <= 100.0 }?.let { sb.append('h').append(pad(it.roundToInt().coerceAtLeast(1) % 100, 2)) }
             w.pressureHpa?.let { sb.append('b').append(pad((it * 10).roundToInt().coerceIn(0, 99999), 5)) }
             w.luminosityWm2?.let { if (it < 1000) sb.append('L').append(pad(it.roundToInt().coerceAtLeast(0), 3)) else sb.append('l').append(pad((it - 1000).roundToInt().coerceIn(0, 999), 3)) }
             return sb.toString()
