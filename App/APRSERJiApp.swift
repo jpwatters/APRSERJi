@@ -1346,7 +1346,8 @@ private struct StationMap: View {
 
     /** Once per launch: with Auto connect on, a valid callsign and a passcode saved, connect after the countdown. */
     private func scheduleAutoConnect() {
-        guard autoConnectEnabled, !autoConnectChecked, !Tour.enabled, !deliberatelyDisconnected else { return }
+        guard StationStartup.shouldAttemptLogin(autoConnect: autoConnectEnabled, checked: autoConnectChecked,
+                                                touring: Tour.enabled, disconnected: deliberatelyDisconnected) else { return }
         autoConnectChecked = true
         let account = normalizedCallsign(callsign)
         guard !model.running, AprsProtocol.shared.validCallsign(value: account),
@@ -1429,7 +1430,7 @@ private struct StationMap: View {
         let defaults = UserDefaults.standard
         let source = BeaconSource(rawValue: defaults.string(forKey: "beaconSource") ?? "") ?? .gps
         let beaconing = defaults.bool(forKey: "beaconEnabled") && source == .gps
-        if beaconing || (gpsOn && !Tour.enabled), !gps.tracking { gps.start() }
+        if !gps.tracking, StationStartup.shouldResumeGPS(manualGPS: gpsOn, gpsBeaconing: beaconing, touring: Tour.enabled) { gps.start() }
     }
 
     private func applyPortableSettings(_ imported: PortableSettings.Import) {
