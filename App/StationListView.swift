@@ -63,7 +63,7 @@ struct StationListView: View {
                 content
             }
             .navigationTitle("Stations")
-            .searchable(text: $search, prompt: "Callsign or comment")
+            .alwaysSearchable(text: $search, prompt: "Callsign or comment")
             .toolbar {
                 ToolbarItem {
                     Menu {

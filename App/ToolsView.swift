@@ -96,7 +96,7 @@ struct ToolsView: View {
         case .packetMonitor: PacketMonitorView(core: core)
         case .email: EmailView(core: core)
         case .frequencies: FrequencyView(stations: stations, origin: origin, onShowOnMap: onShowOnMap)
-        case .platforms: PlatformsView(stations: stations, onShowOnMap: onShowOnMap)
+        case .platforms: PlatformsView(core: core, stations: stations, onShowOnMap: onShowOnMap)
         case .dx: DxView(core: core, onShowOnMap: onShowOnMap)
         case .history: HistoryView(core: core, telemetry: telemetry, onShowOnMap: onShowOnMap)
         case .satellites: SatellitesView(core: core, observer: origin)
@@ -171,7 +171,7 @@ struct PacketMonitorView: View {
             }
         }
         .navigationTitle("Packet monitor")
-        .searchable(text: $search, prompt: "Callsign or text")
+        .alwaysSearchable(text: $search, prompt: "Callsign or text")
         .task {
             while !Task.isCancelled {
                 if !paused { refresh() }
@@ -289,28 +289,49 @@ struct FrequencyView: View {
     }
 }
 
+/**
+ Stations grouped by the radio or software that sent them. Besides the stations heard since launch, it lists
+ those in the station archive from the last day, so the list survives a restart; the search field stays in view.
+ */
 struct PlatformsView: View {
+    let core: AppleAprs
     let stations: [StationDetail]
     let onShowOnMap: (CLLocationCoordinate2D, String?) -> Void
     @State private var search = ""
+    @State private var archived: [StationDetail] = []
+
+    /** Live stations first; archived ones only for callsigns not heard since launch. */
+    private var all: [StationDetail] {
+        let live = Set(stations.map(\.callsign))
+        return stations + archived.filter { !live.contains($0.callsign) }
+    }
 
     var body: some View {
-        let groups = Dictionary(grouping: stations.filter { search.isEmpty || ($0.platform ?? "").localizedCaseInsensitiveContains(search) || $0.callsign.localizedCaseInsensitiveContains(search.uppercased()) }) { $0.platform ?? "Unknown (\($0.destination))" }
+        let groups = Dictionary(grouping: all.filter { search.isEmpty || ($0.platform ?? "").localizedCaseInsensitiveContains(search) || $0.callsign.localizedCaseInsensitiveContains(search.uppercased()) }) { $0.platform ?? "Unknown (\($0.destination))" }
         List {
             ForEach(groups.keys.sorted { (groups[$0]?.count ?? 0) > (groups[$1]?.count ?? 0) }, id: \.self) { platform in
                 DisclosureGroup("\(platform) — \(groups[platform]?.count ?? 0)") {
-                    ForEach(groups[platform] ?? [], id: \.callsign) { s in
+                    ForEach((groups[platform] ?? []).sorted { $0.callsign < $1.callsign }, id: \.callsign) { s in
                         Button("\(s.callsign)  \(s.destination)") { onShowOnMap(s.coordinate, s.callsign) }.buttonStyle(.plain)
                     }
                 }
             }
         }
-        .searchable(text: $search, prompt: "Platform or callsign")
+        .overlay {
+            if all.isEmpty {
+                ContentUnavailableView("No stations yet", systemImage: "cpu",
+                                       description: Text("Stations heard in the last day are listed by the radio or software that sent them."))
+            } else if groups.isEmpty {
+                ContentUnavailableView.search(text: search)
+            }
+        }
+        .alwaysSearchable(text: $search, prompt: "Platform or callsign")
         .navigationTitle("Platforms")
         .safeAreaInset(edge: .bottom) {
             Text("Device identification © aprs.fi / OH7LZB, CC BY-SA 2.0 (github.com/aprsorg/aprs-deviceid)")
                 .font(.caption2).foregroundStyle(.secondary).padding(4)
         }
+        .task { archived = (try? await core.recentArchivedStations(minutes: 1440)) ?? [] }
     }
 }
 
@@ -354,7 +375,7 @@ struct HistoryView: View {
         List(calls.filter { search.isEmpty || $0.contains(search.uppercased()) }, id: \.self) { call in
             NavigationLink(call) { HistoryDetail(core: core, callsign: call, report: telemetry[call], onShowOnMap: onShowOnMap) }
         }
-        .searchable(text: $search)
+        .alwaysSearchable(text: $search, prompt: "Callsign")
         .navigationTitle("Station history")
         .task { calls = (try? await core.archivedCallsigns()) ?? [] }
     }
@@ -707,5 +728,19 @@ struct ImportedLayersView: View {
                 problem = nil
             }
         }
+    }
+}
+
+extension View {
+    /**
+     A search field that stays in view. On iPhone and iPad a list's search field otherwise hides until the list
+     is pulled down (and again when it scrolls), which makes it look missing; the Mac always shows it.
+     */
+    func alwaysSearchable(text: Binding<String>, prompt: String) -> some View {
+        #if os(iOS)
+        searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt))
+        #else
+        searchable(text: text, prompt: Text(prompt))
+        #endif
     }
 }

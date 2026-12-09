@@ -98,7 +98,7 @@ struct SymbolPicker: View {
             }
             .padding()
             .navigationTitle("Symbol")
-            .searchable(text: $search, prompt: "Symbol name")
+            .alwaysSearchable(text: $search, prompt: "Symbol name")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .onAppear {
                 let first = String(selection.prefix(1))
