@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.23"
-    CURRENT_PROJECT_VERSION: "27"
+    MARKETING_VERSION: "0.5.25"
+    CURRENT_PROJECT_VERSION: "29"
     # Stable signing with KC9KKO's team keeps Keychain access approved between builds.
     DEVELOPMENT_TEAM: 7Q943H255L
     CODE_SIGN_STYLE: Automatic
@@ -120,7 +120,7 @@ targets:
   PortableSettingsTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [App/PortableSettings.swift, Tests]
+    sources: [App/PortableSettings.swift, App/StationProfileExport.swift, App/StationStartup.swift, Tests]
     dependencies:
       - package: TOMLKit
     settings:

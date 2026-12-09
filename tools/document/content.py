@@ -6,7 +6,7 @@ they were last brought up to date for, and make-docs.sh says so when a newer rel
 """
 import os
 
-NARRATIVE_VERSION = "0.5.22"
+NARRATIVE_VERSION = "0.5.25"
 VERSION = os.environ.get("APRSERJI_DOC_VERSION", "0.5.17 (build 21)")
 DATE = os.environ.get("APRSERJI_DOC_DATE", "December 6, 2026")
 HEAD = os.environ.get("APRSERJI_DOC_HEAD", "10f876b")
@@ -187,6 +187,14 @@ SUMMARY = [
         "make-docs.sh makes this document for each release (version, commits, file table and listings filled in), "
         "and Readme.PDF and architecture.pdf whenever their Markdown changes; the release scripts run it.",
     ]),
+    ("Merged from KJ4DXK (0.5.24–0.5.25)", [
+        "KJ4DXK took this fork's 0.5.20–0.5.23 work (Settings tab, station profiles, map groups, GPS and Auto "
+        "connect switches, the seven-tab bar) into his edition, with the startup choices in StationStartup and the "
+        "profile writer in StationProfileExport, each with tests.",
+        "The shared APRS decoder picks up packet decoding fixes; station views keep telemetry and weather at the "
+        "precision sent, including fractional humidity from Tempest sensors; the device list refreshes from the "
+        "shared registry.",
+    ]),
     ("Merged from KJ4DXK (0.5.19)", [
         "The APRS-IS passcode is kept in settings.toml (Application Support, readable only by the user) instead of "
         "the Keychain, so it travels with portable settings to APRSERJ64; an older Keychain passcode moves there.",
@@ -319,12 +327,18 @@ LOG = [
      "connecting, so it no longer leaves auto-connect off."),
     ("KJ4DXK's 0.5.19",
      "Merged with the fork's identity kept; by choice the passcode now lives in settings.toml as in his edition."),
+    ("Seven tabs and remembered GPS (0.5.23)",
+     "iPhone and iPad got their own tab bar so all seven tabs show instead of four and More; GPS and Auto connect "
+     "switches sit beside Connect, and GPS turned on stays on across launches."),
+    ("KJ4DXK's 0.5.24 and 0.5.25",
+     "His edition now carries this fork's controls, so the merge for 0.5.25 took his files with the identity kept."),
     ("Releases",
-     "0.2.0 through 0.5.13, 0.5.17, 0.5.18, 0.5.20, 0.5.21 and 0.5.22 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
+     "0.2.0 through 0.5.13, 0.5.17, 0.5.18, 0.5.20 through 0.5.23 and 0.5.25 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
      "(0.5.14–0.5.16 are KJ4DXK's releases). 0.5.12 is the first disk image with the tour; 0.5.17 adds "
      "Readme.PDF and architecture.pdf and KJ4DXK's merge; 0.5.18 is the first with its documents made by "
      "make-docs.sh; 0.5.20 adds the Settings tab, station profiles, map groups and KJ4DXK's 0.5.19 (0.5.19 is "
-     "his release); 0.5.21 puts the fields back in the map panel and lets my own stations give way to my location; 0.5.22 imports a station profile while connected."),
+     "his release); 0.5.21 puts the fields back in the map panel and lets my own stations give way to my location; 0.5.22 imports a station profile while connected; 0.5.23 shows all seven tabs; 0.5.25 merges KJ4DXK's 0.5.24 and "
+     "0.5.25 (his releases)."),
 ]
 
 FILE_NOTES = {

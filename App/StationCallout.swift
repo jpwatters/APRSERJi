@@ -81,7 +81,7 @@ struct StationCallout: View {
         if station.hasWeather {
             var parts: [String] = []
             if let t = station.temperatureC?.doubleValue { parts.append(Units.temperature(t, metric: metric)) }
-            if let h = station.humidity?.intValue { parts.append("\(h)% RH") }
+            if let h = station.humidity?.doubleValue { parts.append("\(h.formatted(.number.precision(.fractionLength(0...1))))% RH") }
             if let p = station.pressureHpa?.doubleValue { parts.append(Units.pressure(p, metric: metric)) }
             if !parts.isEmpty { lines.append(parts.joined(separator: " · ")) }
             if let wind = station.windKph?.doubleValue {

@@ -83,6 +83,7 @@ final class AprsModel: ObservableObject {
             core = try AppleAprs(
                 path: support.appendingPathComponent("chats.sqlite").path, applicationVersion: version
             )
+            if !Tour.enabled { Task.detached(priority: .utility) { await DeviceRegistryRefresh.run(in: support) } }
         } catch {
             core = nil
         }
@@ -1346,7 +1347,8 @@ private struct StationMap: View {
 
     /** Once per launch: with Auto connect on, a valid callsign and a passcode saved, connect after the countdown. */
     private func scheduleAutoConnect() {
-        guard autoConnectEnabled, !autoConnectChecked, !Tour.enabled, !deliberatelyDisconnected else { return }
+        guard StationStartup.shouldAttemptLogin(autoConnect: autoConnectEnabled, checked: autoConnectChecked,
+                                                touring: Tour.enabled, disconnected: deliberatelyDisconnected) else { return }
         autoConnectChecked = true
         let account = normalizedCallsign(callsign)
         guard !model.running, AprsProtocol.shared.validCallsign(value: account),
@@ -1403,7 +1405,7 @@ private struct StationMap: View {
         let d = UserDefaults.standard
         let fixed = BeaconSync.fixedCoordinate(d)
         let altitude = Double((d.string(forKey: "fixedAltitudeMeters") ?? "").trimmingCharacters(in: .whitespaces))
-        stationProfile = StationProfileFile(data: LegacyStationProfile.xml(
+        stationProfile = StationProfileFile(data: StationProfileExport.xml(
             callsign: normalizedCallsign(callsign), host: server.trimmingCharacters(in: .whitespaces),
             port: Int(port.trimmingCharacters(in: .whitespaces)) ?? 14580, messaging: enableSending,
             coordinates: fixed.map { ($0.latitude, $0.longitude, altitude) }))
@@ -1429,7 +1431,7 @@ private struct StationMap: View {
         let defaults = UserDefaults.standard
         let source = BeaconSource(rawValue: defaults.string(forKey: "beaconSource") ?? "") ?? .gps
         let beaconing = defaults.bool(forKey: "beaconEnabled") && source == .gps
-        if beaconing || (gpsOn && !Tour.enabled), !gps.tracking { gps.start() }
+        if !gps.tracking, StationStartup.shouldResumeGPS(manualGPS: gpsOn, gpsBeaconing: beaconing, touring: Tour.enabled) { gps.start() }
     }
 
     private func applyPortableSettings(_ imported: PortableSettings.Import) {

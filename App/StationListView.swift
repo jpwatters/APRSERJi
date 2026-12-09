@@ -282,7 +282,7 @@ struct StationDetailView: View {
             if let t = s.temperatureC?.doubleValue {
                 LabeledContent("Temperature", value: Units.temperature(t, metric: metric))
             }
-            if let h = s.humidity?.intValue { LabeledContent("Humidity", value: "\(h)%") }
+            if let h = s.humidity?.doubleValue { LabeledContent("Humidity", value: "\(h.formatted(.number.precision(.fractionLength(0...1))))%") }
             if let speed = s.windKph?.doubleValue {
                 let direction = s.windDegrees.map { "from \(Units.compass(Double($0.intValue))) (\($0.intValue)°) " } ?? ""
                 LabeledContent("Wind", value: "\(direction)\(Units.speed(kph: speed, metric: metric))")
@@ -328,7 +328,7 @@ struct StationDetailView: View {
                     }
                 }
             } else {
-                LabeledContent("Bits", value: t.bits.map { $0.set ? "1" : "0" }.joined())
+                LabeledContent("Bits", value: t.bits.isEmpty ? "Not reported" : t.bits.map { $0.set ? "1" : "0" }.joined())
             }
             LabeledContent("Sequence", value: "\(t.sequence) at \(Date(timeIntervalSince1970: Double(t.timeMillis) / 1000).formatted(date: .omitted, time: .shortened))")
         }

@@ -9,7 +9,7 @@ data class HistoryPoint(val latitude: Double, val longitude: Double, val timeMil
                         val courseDegrees: Double?, val altitudeMeters: Double?, val radio: Boolean)
 
 /** A stored telemetry sample (raw analog values; scale with the station's EQNS). */
-data class TelemetryPoint(val timeMillis: Long, val sequence: String, val analog: List<Double?>, val bits: String)
+data class TelemetryPoint(val timeMillis: Long, val sequence: String, val analog: List<Double?>, val bits: String?)
 
 /** A station heard directly on RF (no digipeater), with the farthest distance seen. */
 data class DxEntry(val callsign: String, val distanceMeters: Double, val bearing: Double, val timeMillis: Long,
@@ -44,7 +44,7 @@ internal class StationArchive(private val sql: ChatSql) {
                     val a = event.sample.analog
                     sql.execute("INSERT INTO telemetry(call,time,seq,a1,a2,a3,a4,a5,bits) VALUES(?,?,?,?,?,?,?,?,?)",
                         event.sample.call, event.sample.time, event.sample.sequence,
-                        a.getOrNull(0), a.getOrNull(1), a.getOrNull(2), a.getOrNull(3), a.getOrNull(4), event.sample.bits)
+                        a.getOrNull(0), a.getOrNull(1), a.getOrNull(2), a.getOrNull(3), a.getOrNull(4), event.sample.bits.orEmpty())
                 }
             }
         }
@@ -89,7 +89,7 @@ internal class StationArchive(private val sql: ChatSql) {
     fun telemetry(call: String, sinceMillis: Long, limit: Int): List<TelemetryPoint> =
         sql.query("SELECT time,seq,a1,a2,a3,a4,a5,bits FROM telemetry WHERE call=? AND time>=? ORDER BY time DESC LIMIT ?",
             listOf(call, sinceMillis, limit.toLong())) {
-            TelemetryPoint(it.number(0), it.text(1), (2..6).map { i -> optional(it, i) }, it.text(7))
+            TelemetryPoint(it.number(0), it.text(1), (2..6).map { i -> optional(it, i) }, it.text(7).ifEmpty { null })
         }.asReversed()
 
     fun dxList(limit: Int): List<DxEntry> =
