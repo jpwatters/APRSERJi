@@ -83,6 +83,7 @@ final class AprsModel: ObservableObject {
             core = try AppleAprs(
                 path: support.appendingPathComponent("chats.sqlite").path, applicationVersion: version
             )
+            if !Tour.enabled { Task.detached(priority: .utility) { await DeviceRegistryRefresh.run(in: support) } }
         } catch {
             core = nil
         }
