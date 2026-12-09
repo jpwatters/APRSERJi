@@ -77,6 +77,47 @@ struct MapFocus: Equatable {
     static func == (a: MapFocus, b: MapFocus) -> Bool { a.id == b.id }
 }
 
+/** A group of stations whose markers overlap, opened with a click: its stations and where it is on screen. */
+struct MapGroup: Equatable {
+    struct Station: Identifiable, Equatable {
+        let callsign: String
+        let title: String
+        let image: String
+        let kind: String
+        let watched: Bool
+        let coordinate: CLLocationCoordinate2D
+        var id: String { callsign }
+
+        static func == (a: Station, b: Station) -> Bool { a.callsign == b.callsign && a.title == b.title }
+    }
+
+    let id = UUID()
+    /** The group marker's position on screen (top-left origin). */
+    var point: CGPoint
+    let stations: [Station]
+    /** Every station's position, for zooming in until they show separately. */
+    let coordinates: [CLLocationCoordinate2D]
+
+    static func == (a: MapGroup, b: MapGroup) -> Bool { a.id == b.id && a.point == b.point }
+}
+
+/** The marker for a group of stations: blue, with the number of stations it stands for. */
+final class GroupMarkerView: MKMarkerAnnotationView {
+    override func prepareForDisplay() {
+        super.prepareForDisplay()
+        restyle()
+    }
+
+    func restyle() {
+        guard let group = annotation as? MKClusterAnnotation else { return }
+        markerTintColor = .systemBlue
+        titleVisibility = .hidden
+        subtitleVisibility = .hidden
+        glyphImage = nil
+        glyphText = "\(group.memberAnnotations.count)"
+    }
+}
+
 final class StationAnnotation: MKPointAnnotation {
     var callsign = ""
     var kind = "station"
@@ -243,6 +284,8 @@ struct OSMMap: NativeMapRepresentable {
     @Binding var selectedStation: String?
     /** Where the selected station's marker is on screen (top-left origin), for positioning its bubble. */
     @Binding var calloutPoint: CGPoint?
+    /** The group of stations opened with a click, listed in SwiftUI; nil when none is open. */
+    @Binding var group: MapGroup?
     /** Called with the spot the user right-clicked (Mac) or pressed and held (iPhone, iPad). */
     var onAboutPlace: ((CLLocationCoordinate2D) -> Void)? = nil
     /** A one-shot zoom request (from the CAT command MP). */
@@ -300,6 +343,9 @@ struct OSMMap: NativeMapRepresentable {
         private var focusID: UUID?
         private var zoomID: UUID?
         private weak var mapView: MKMapView?
+        /** The group being opened as a list (right click or press and hold), so its selection lists instead of zooming. */
+        private weak var listingGroup: MKClusterAnnotation?
+        private var groupWasOpen = false
         private var previousSelection: String?
         /** The label mode the marker views were last drawn with. */
         private var appliedLabels: StationLabels?
@@ -349,10 +395,22 @@ struct OSMMap: NativeMapRepresentable {
                 for case let marker as StationAnnotation in map.annotations {
                     guard let view = map.view(for: marker) as? MKMarkerAnnotationView else { continue }
                     applyLabels(to: view)
+                    view.clusteringIdentifier = clusterIdentifier(for: marker)
+                    view.displayPriority = displayPriority(for: marker)
+                }
+                // A station selected while it was inside a group has no view of its own: add it again so it
+                // gets one, outside the group, and the bubble has something to point at.
+                if let callsign = parent.selectedStation, let marker = markers[callsign], map.view(for: marker) == nil {
+                    map.removeAnnotation(marker)
+                    map.addAnnotation(marker)
                 }
             }
             updateTrack(on: map)
             updateLayers(on: map)
+            // Stations and my location move and come and go; a group's marker may now be only my own stations.
+            for case let group as MKClusterAnnotation in map.annotations {
+                (map.view(for: group) as? GroupMarkerView)?.restyle()
+            }
             // Closing the bubble clears the selection in SwiftUI; mirror that on the map. Only act on a change
             // from a station to none, because a click's own selection reaches SwiftUI a moment later.
             if parent.selectedStation == nil, previousSelection != nil {
@@ -361,6 +419,15 @@ struct OSMMap: NativeMapRepresentable {
                 }
             }
             previousSelection = parent.selectedStation
+            // The group list was closed in SwiftUI (its × or a station picked): let go of the group, so the
+            // next click on it zooms again.
+            if groupWasOpen, parent.group == nil {
+                listingGroup = nil
+                for selected in map.selectedAnnotations where selected is MKClusterAnnotation {
+                    map.deselectAnnotation(selected, animated: false)
+                }
+            }
+            groupWasOpen = parent.group != nil
             updateCalloutPoint(map)
             if let zoom = parent.zoom, zoom.id != zoomID {
                 zoomID = zoom.id
@@ -556,12 +623,14 @@ struct OSMMap: NativeMapRepresentable {
 
         #if os(macOS)
         @objc func aboutPlace(_ gesture: NSClickGestureRecognizer) {
-            guard let map = gesture.view as? MKMapView, let handler = parent.onAboutPlace else { return }
+            guard let map = gesture.view as? MKMapView, let handler = parent.onAboutPlace,
+                  !onGroup(gesture.location(in: map), in: map) else { return }
             handler(map.convert(gesture.location(in: map), toCoordinateFrom: map))
         }
         #else
         @objc func aboutPlace(_ gesture: UILongPressGestureRecognizer) {
-            guard gesture.state == .began, let map = gesture.view as? MKMapView, let handler = parent.onAboutPlace else { return }
+            guard gesture.state == .began, let map = gesture.view as? MKMapView, let handler = parent.onAboutPlace,
+                  !onGroup(gesture.location(in: map), in: map) else { return }
             handler(map.convert(gesture.location(in: map), toCoordinateFrom: map))
         }
         #endif
@@ -805,7 +874,10 @@ struct OSMMap: NativeMapRepresentable {
                     marker.coordinate = fix.coordinate
                     let isNew = position == nil
                     position = marker
-                    if isNew { map.addAnnotation(marker) }
+                    if isNew {
+                        map.addAnnotation(marker)
+                        refreshOwnStations(on: map)
+                    }
                     let points = parent.track.map(\.coordinate)
                     if points.count > 1 {
                         let line = MKPolyline(coordinates: points, count: points.count)
@@ -815,6 +887,7 @@ struct OSMMap: NativeMapRepresentable {
                 } else if let position {
                     map.removeAnnotation(position)
                     self.position = nil
+                    refreshOwnStations(on: map)
                 }
             }
             if let fix, parent.follow, !wasFollowing || fix.timestamp != previousFix {
@@ -831,6 +904,9 @@ struct OSMMap: NativeMapRepresentable {
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
             updateCalloutPoint(mapView)
+            for case let group as MKClusterAnnotation in mapView.annotations {
+                (mapView.view(for: group) as? GroupMarkerView)?.restyle()
+            }
             MapViewport.region = mapView.region
             let width = max(1, Double(mapView.bounds.width))
             MapViewport.zoom = max(1, min(19, Int(log2(360 * width / 256 / max(mapView.region.span.longitudeDelta, 1e-6)).rounded())))
@@ -877,6 +953,39 @@ struct OSMMap: NativeMapRepresentable {
             return MKOverlayRenderer(overlay: overlay)
         }
 
+        /**
+         Stations whose markers would overlap at the current zoom are grouped into one marker showing how many
+         it stands for; zooming in separates them. Watched stations and the selected station are never grouped.
+         */
+        private func clusterIdentifier(for station: StationAnnotation) -> String? {
+            if station.watched || station.callsign == parent.selectedStation { return nil }
+            // While GPS shows my location, my own stations (my callsign, any SSID) don't group with it: they give
+            // way to it, so where they overlap the map shows my location rather than a group of me and myself.
+            if position != nil && isOwn(station) { return nil }
+            return "stations"
+        }
+
+        /** Watched and selected stations always show; my own stations give way to my location while GPS is on. */
+        private func displayPriority(for station: StationAnnotation) -> MKFeatureDisplayPriority {
+            if station.watched || station.callsign == parent.selectedStation { return .required }
+            if position != nil && isOwn(station) { return .defaultLow }
+            return .defaultHigh
+        }
+
+        /** My own station: the callsign in Settings, any SSID. */
+        private func isOwn(_ station: StationAnnotation) -> Bool {
+            let mine = Self.baseCall(UserDefaults.standard.string(forKey: "callsign") ?? "")
+            return !mine.isEmpty && Self.baseCall(station.callsign) == mine
+        }
+
+        /** My location came or went: my own stations change how they group, so they are drawn again. */
+        private func refreshOwnStations(on map: MKMapView) {
+            let own = markers.values.filter { isOwn($0) }
+            guard !own.isEmpty else { return }
+            map.removeAnnotations(own)
+            map.addAnnotations(own)
+        }
+
         /** Shows the callsign (and, for "Callsign and details", the summary line) under a station marker. */
         private func applyLabels(to view: MKMarkerAnnotationView) {
             let station = view.annotation as? StationAnnotation
@@ -893,7 +1002,8 @@ struct OSMMap: NativeMapRepresentable {
                 // The station bubble is drawn in SwiftUI, so MapKit's own callout stays off.
                 view.canShowCallout = false
                 view.glyphImage = makeGlyph(station.image)
-                view.displayPriority = station.watched ? .required : .defaultHigh
+                view.displayPriority = displayPriority(for: station)
+                view.clusteringIdentifier = clusterIdentifier(for: station)
                 applyLabels(to: view)
                 switch station.watched ? "watched" : station.kind {
                 case "watched": view.markerTintColor = .systemYellow
@@ -902,6 +1012,17 @@ struct OSMMap: NativeMapRepresentable {
                 case "item": view.markerTintColor = .systemPurple
                 default: view.markerTintColor = .systemRed
                 }
+                return view
+            }
+            if let group = annotation as? MKClusterAnnotation {
+                // A group: its count, or my location's arrow when it is only my own stations (any SSID).
+                let view = mapView.dequeueReusableAnnotationView(withIdentifier: "group") as? GroupMarkerView
+                    ?? GroupMarkerView(annotation: group, reuseIdentifier: "group")
+                view.annotation = group
+                view.canShowCallout = false
+                view.displayPriority = .defaultHigh
+                view.restyle()
+                addGroupListGestures(to: view)
                 return view
             }
             if let extra = annotation as? ExtraAnnotation {
@@ -924,7 +1045,70 @@ struct OSMMap: NativeMapRepresentable {
             let marker = MKMarkerAnnotationView(annotation: point, reuseIdentifier: "gps")
             marker.markerTintColor = .systemBlue
             marker.glyphImage = makeLocationGlyph()
+            // My location groups with stations that would overlap it, like the stations do, instead of hiding them.
+            marker.clusteringIdentifier = "stations"
+            marker.displayPriority = .defaultHigh
             return marker
+        }
+
+        /** Right click, two-finger click or press and hold on a group lists its stations (added once per view). */
+        private func addGroupListGestures(to view: MKAnnotationView) {
+            #if os(macOS)
+            if !view.gestureRecognizers.contains(where: { ($0 as? NSClickGestureRecognizer)?.buttonMask == 0x2 }) {
+                let secondary = NSClickGestureRecognizer(target: self, action: #selector(listGroup(_:)))
+                secondary.buttonMask = 0x2
+                view.addGestureRecognizer(secondary)
+            }
+            #else
+            if !(view.gestureRecognizers ?? []).contains(where: { $0 is UILongPressGestureRecognizer }) {
+                let hold = UILongPressGestureRecognizer(target: self, action: #selector(listGroup(_:)))
+                hold.minimumPressDuration = 0.4
+                view.addGestureRecognizer(hold)
+                // A two-finger click on an iPad trackpad or a right click with a mouse.
+                let secondary = UITapGestureRecognizer(target: self, action: #selector(listGroup(_:)))
+                secondary.buttonMaskRequired = .secondary
+                view.addGestureRecognizer(secondary)
+            }
+            #endif
+        }
+
+        private static func baseCall(_ callsign: String) -> String {
+            String(callsign.trimmingCharacters(in: .whitespaces).uppercased().split(separator: "-").first ?? "")
+        }
+
+        /** Right click, two-finger click or press and hold on a group: list its stations. */
+        @objc func listGroup(_ gesture: NSObject) {
+            #if os(macOS)
+            let view = (gesture as? NSGestureRecognizer)?.view as? MKAnnotationView
+            #else
+            if let hold = gesture as? UILongPressGestureRecognizer, hold.state != .began { return }
+            let view = (gesture as? UIGestureRecognizer)?.view as? MKAnnotationView
+            #endif
+            guard let map = mapView, let cluster = view?.annotation as? MKClusterAnnotation else { return }
+            listingGroup = cluster
+            if map.selectedAnnotations.contains(where: { $0 === cluster }) {
+                self.mapView(map, didSelect: view!)
+            } else {
+                map.selectAnnotation(cluster, animated: false)
+            }
+        }
+
+        /** Whether a point on the map is on a group marker, which handles its own right click and press and hold. */
+        private func onGroup(_ point: CGPoint, in map: MKMapView) -> Bool {
+            map.annotations.contains { annotation in
+                guard annotation is MKClusterAnnotation, let view = map.view(for: annotation) else { return false }
+                return view.frame.contains(point)
+            }
+        }
+
+        /** A coordinate's position on the map's screen, top-left origin on every platform. */
+        private func screenPoint(of coordinate: CLLocationCoordinate2D, in map: MKMapView) -> CGPoint {
+            let raw = map.convert(coordinate, toPointTo: map)
+            #if os(macOS)
+            return map.isFlipped ? raw : CGPoint(x: raw.x, y: map.bounds.height - raw.y)
+            #else
+            return raw
+            #endif
         }
 
         /** Publishes the selected marker's screen position; the SwiftUI bubble is drawn there. */
@@ -952,9 +1136,41 @@ struct OSMMap: NativeMapRepresentable {
             DispatchQueue.main.async { [weak self] in self?.parent.calloutPoint = point }
         }
 
-        func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { updateCalloutPoint(mapView) }
+        func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
+            updateCalloutPoint(mapView)
+            if let open = parent.group, let cluster = mapView.selectedAnnotations.first(where: { $0 is MKClusterAnnotation }) {
+                let point = screenPoint(of: cluster.coordinate, in: mapView)
+                if abs(point.x - open.point.x) > 0.5 || abs(point.y - open.point.y) > 0.5 {
+                    var moved = open
+                    moved.point = point
+                    DispatchQueue.main.async { [weak self] in self?.parent.group = moved }
+                }
+            }
+        }
 
         func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
+            // A group of stations: a click zooms in until they show separately; a right click (two-finger click)
+            // or press and hold lists them.
+            if let cluster = view.annotation as? MKClusterAnnotation {
+                guard cluster === listingGroup else {
+                    mapView.deselectAnnotation(cluster, animated: false)
+                    mapView.showAnnotations(cluster.memberAnnotations, animated: true)
+                    return
+                }
+                var stations = cluster.memberAnnotations.compactMap { $0 as? StationAnnotation }
+                    .map { MapGroup.Station(callsign: $0.callsign, title: $0.title ?? $0.callsign, image: $0.image,
+                                            kind: $0.kind, watched: $0.watched, coordinate: $0.coordinate) }
+                    .sorted { $0.callsign.localizedStandardCompare($1.callsign) == .orderedAscending }
+                // My location heads the list when it is in the group (an empty callsign marks it).
+                if let me = position, cluster.memberAnnotations.contains(where: { $0 === me }) {
+                    stations.insert(MapGroup.Station(callsign: "", title: me.title ?? "My location", image: "location.fill",
+                                                     kind: "me", watched: false, coordinate: me.coordinate), at: 0)
+                }
+                let group = MapGroup(point: screenPoint(of: cluster.coordinate, in: mapView), stations: stations,
+                                     coordinates: cluster.memberAnnotations.map(\.coordinate))
+                DispatchQueue.main.async { [weak self] in self?.parent.group = group }
+                return
+            }
             updateCalloutPoint(mapView)
             let callsign = (view.annotation as? StationAnnotation)?.callsign
             DispatchQueue.main.async { [weak self] in
@@ -963,6 +1179,11 @@ struct OSMMap: NativeMapRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, didDeselect view: MKAnnotationView) {
+            if view.annotation is MKClusterAnnotation {
+                listingGroup = nil
+                DispatchQueue.main.async { [weak self] in self?.parent.group = nil }
+                return
+            }
             updateCalloutPoint(mapView)
             let callsign = (view.annotation as? StationAnnotation)?.callsign
             DispatchQueue.main.async { [weak self] in

@@ -1,11 +1,15 @@
 import AprsCore
 import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
 
 struct LegacyStationProfile {
     let callsign: String
     let passcode: String
     let endpoint: (host: String, port: Int)?
     let coordinates: (latitude: Double, longitude: Double, altitude: Double?)?
+    /** Messaging (Enable sending) was on in a saved APRSERJi station profile; its passcode stays in settings.toml. */
+    var messaging = false
 
     enum ImportError: LocalizedError {
         case file, callsign, endpoint, passcode
@@ -61,13 +65,16 @@ struct LegacyStationProfile {
             let altitude = Double(fields["Altitude"] ?? "")
             coordinates = (latitude, longitude, altitude.flatMap { $0.isFinite ? $0 : nil })
         }
-        return Self(callsign: call, passcode: receiveOnly ? "" : password, endpoint: endpoint, coordinates: coordinates)
+        var profile = Self(callsign: call, passcode: receiveOnly ? "" : password, endpoint: endpoint, coordinates: coordinates)
+        profile.messaging = fields["APRSERJi.Messaging"] == "1"
+        return profile
     }
 
     private final class Reader: NSObject, XMLParserDelegate {
         var root = ""
         var fields: [String: String] = [:]
-        private let names: Set<String> = ["CallSign", "Password", "APRSIS.XmitEnabled", "APRSISPort", "Latitude", "Longitude", "Altitude"]
+        private let names: Set<String> = ["CallSign", "Password", "APRSIS.XmitEnabled", "APRSISPort", "Latitude", "Longitude",
+                                          "Altitude", "APRSERJi.Messaging"]
         private var depth = 0
         private var value = ""
 
@@ -88,5 +95,18 @@ struct LegacyStationProfile {
             }
             depth -= 1
         }
+    }
+}
+
+/** The station profile file handed to the save panel. */
+struct StationProfileFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.xml] }
+    var data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }

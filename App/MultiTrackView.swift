@@ -98,7 +98,7 @@ struct MultiTrackView: View {
                 OSMMap(preset: preset, stations: [s], track: [], follow: false,
                        focus: MapFocus(callsign: call, coordinate: s.coordinate, meters: meters), layers: layers(for: call),
                        origin: s.coordinate, originLabel: call, onDetails: { _ in }, onMessage: { _ in },
-                       center: .constant(s.coordinate), selectedStation: .constant(nil), calloutPoint: .constant(nil),
+                       center: .constant(s.coordinate), selectedStation: .constant(nil), calloutPoint: .constant(nil), group: .constant(nil),
                        tileTemplate: preset == .custom ? customTileURL : nil,
                        tileNetworkAllowed: mapOnlineEnabled && !offlineTilesOnly)
             } else {

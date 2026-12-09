@@ -199,7 +199,10 @@ struct BeaconSections: View {
                     LabeledContent("GPS fix", value: gps.tracking ? (gps.status ?? "Waiting for location") : "GPS is off")
                 }
                 if !gps.tracking {
-                    Button("Start GPS") { gps.start() }
+                    Button("Start GPS") {
+                        UserDefaults.standard.set(true, forKey: "gpsOn")
+                        gps.start()
+                    }
                 }
             } else {
                 TextField("Latitude (e.g. 41.3576)", text: $latitude)

@@ -118,7 +118,7 @@ targets:
   PortableSettingsTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [App/PortableSettings.swift, Tests]
+    sources: [App/PortableSettings.swift, App/StationProfileExport.swift, Tests]
     dependencies:
       - package: TOMLKit
     settings:
