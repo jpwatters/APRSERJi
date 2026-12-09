@@ -34,7 +34,7 @@ struct ReleaseView: View {
                 Section("Project links") {
                     projectLink("GitHub releases", AppInfo.releasesURL)
                     projectLink("Source code and user guide", URL(string: "https://github.com/kj4dxk/APRSERJi")!)
-                    projectLink("JP Watters’ Apple fork", URL(string: "https://github.com/jpwatters/APRSERJi")!)
+                    projectLink("JP Watters’ Apple fork", URL(string: "https://github.com/kc9kko/APRSERJi-MacOS/releases")!)
                     projectLink("APRSERJ64 for Windows", URL(string: "https://github.com/kj4dxk/APRSERJ64")!)
                 }
             }

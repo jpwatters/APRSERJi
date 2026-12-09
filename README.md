@@ -96,7 +96,7 @@ Every raw packet received and sent, labeled by port and direction. Filter by por
 
 ### Send email or iMessage
 
-**Send by** picks the route. **APRS email (gateway)** sends over APRS through the EMAIL-2 gateway, so it works by radio without internet; messages up to 300 characters are split into numbered parts, and replies come back as APRS messages. **Messages (iMessage)** and **Mail** open this device's Messages or Mail app with the text filled in, to send from there over the internet.
+**Send by** picks the route. **APRS email (gateway)** sends over APRS through the EMAIL-2 gateway, so it works by radio without internet; messages up to 300 characters are split into numbered parts, and replies come back as APRS messages. **Messages (iMessage)** and **Mail** open this device's Messages or Mail app with the text filled in, to send from there over the internet. Those two open even before anything is filled in. The person button beside **To** picks a phone number or email address from Contacts, and the clock button lists recent addresses. The screen asks for Contacts access when it opens, so typing a name in **To** suggests matching people. Typing a callsign offers to look up the email address the ham lists on QRZ.com, using your QRZ.com login (saved in the Keychain; email addresses need a QRZ XML subscription). A login in settings.toml (a `[qrz]` section with `username` and `password`) is used when the Keychain has none; if the two differ, the app asks which to use.
 
 <img src="docs/images/11-tools-send-email.jpg" width="760" alt="Send email">
 

@@ -38,6 +38,7 @@ targets:
         NSBonjourServices: &bonjour
           - _kiss-tnc._tcp
         UIFileSharingEnabled: true
+        NSContactsUsageDescription: &contactsUsage APRSERJi lets you pick a phone number or email address from Contacts to send a message or email to.
         LSSupportsOpeningDocumentsInPlace: true
     sources: [App, WatchShared]
     dependencies:
@@ -75,10 +76,13 @@ targets:
         NSLocalNetworkUsageDescription: *localNetwork
         NSBonjourServices: *bonjour
         NSBluetoothAlwaysUsageDescription: APRSERJi connects to Bluetooth TNCs such as the Mobilinkd TNC4, BTECH UV-PRO and Kenwood TH-D74/D75.
+        NSContactsUsageDescription: *contactsUsage
     entitlements:
       path: build/macOS.entitlements
       properties:
         com.apple.security.personal-information.location: true
+        # Contacts for picking who to send to (Tools > Send email or iMessage); the hardened runtime needs it.
+        com.apple.security.personal-information.addressbook: true
         # Gives the app its own data-protection keychain group, so the passcode needs no approval prompt.
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.kc9kko.APRSERJi

@@ -239,6 +239,18 @@ struct EmailView: View {
     @State private var address = ""
     @State private var bodyText = ""
     @State private var result: String?
+    @AppStorage(RecentAddresses.key) private var recentStore = ""
+    @AppStorage(QRZAccount.userKey) private var qrzUser = ""
+    @State private var qrzPassword = ""
+    @State private var qrzSaved = QRZAccount.isConfigured
+    @State private var qrzStatus: String?
+    @State private var qrzBusy = false
+    /** Set when the Keychain's and settings.toml's QRZ.com logins differ: the two user names, to ask which to use. */
+    @State private var qrzConflict: (keychain: String, toml: String)?
+    @State private var qrzPendingLookup: String?
+    /** The address last filled in from a suggestion, so the suggestions hide until the text changes again. */
+    @State private var picked = ""
+    @ObservedObject private var contacts = ContactDirectory.shared
     @Environment(\.openURL) private var openURL
 
     private var route: SendRoute { SendRoute(rawValue: routeRaw) ?? .aprs }
@@ -250,20 +262,38 @@ struct EmailView: View {
             }
             .pickerStyle(.menu)
             .onChange(of: routeRaw) { _, _ in result = nil }
-            TextField(route == .messages ? "To (phone number or Apple Account email)" : "To (email address)", text: $address)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                .keyboardType(route == .messages ? .default : .emailAddress)
-                #endif
+            HStack {
+                TextField(route == .messages ? "To (phone number or Apple Account email)" : "To (email address)", text: $address)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(route == .messages ? .default : .emailAddress)
+                    #endif
+                let recent = RecentAddresses.list(recentStore).filter { route == .messages || $0.contains("@") }
+                if !recent.isEmpty {
+                    Menu {
+                        ForEach(recent, id: \.self) { item in Button(item) { address = item } }
+                        Divider()
+                        Button("Clear recent addresses", role: .destructive) { recentStore = "" }
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                    }
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Recent addresses")
+                }
+                ContactPickerButton(field: route == .messages ? .phoneOrEmail : .email) { choose($0) }
+            }
+            suggestions
             TextField("Message", text: $bodyText, axis: .vertical).lineLimit(3...8)
             if route == .aprs {
                 Text("\(bodyText.count)/300").font(.caption).foregroundStyle(.secondary)
                 TextField("Gateway", text: $gateway)
             }
             Button(route == .aprs ? "Send" : "Open in \(route == .messages ? "Messages" : "Mail")") { send() }
-                .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || bodyText.isEmpty
-                          || (route == .aprs && callsign.isEmpty))
+                // Messages and Mail open even with nothing filled in: the recipient and text can be chosen there.
+                .disabled(route == .aprs && (address.trimmingCharacters(in: .whitespaces).isEmpty
+                                             || bodyText.isEmpty || callsign.isEmpty))
             if let result { Text(result).font(.caption) }
             Section {
                 switch route {
@@ -276,13 +306,171 @@ struct EmailView: View {
                 }
             }
             .font(.caption).foregroundStyle(.secondary)
+            qrzLogin
         }
         .formStyle(.grouped)
         .navigationTitle("Send email or iMessage")
+        .task {
+            checkQRZConflict()
+            await contacts.prepare()
+        }
+        .alert("Which QRZ.com login?", isPresented: Binding(get: { qrzConflict != nil },
+                                                           set: { if !$0 { qrzConflict = nil } })) {
+            Button("Keychain (\(qrzConflict?.keychain ?? ""))") {
+                QRZAccount.keepKeychain()
+                resolvedQRZConflict()
+            }
+            Button("settings.toml (\(qrzConflict?.toml ?? ""))") {
+                QRZAccount.useTOML()
+                resolvedQRZConflict()
+            }
+            Button("Cancel", role: .cancel) { qrzPendingLookup = nil }
+        } message: {
+            Text("The QRZ.com login saved in the Keychain differs from the one in settings.toml. Choosing settings.toml copies it into the Keychain; keeping the Keychain's isn't asked again unless settings.toml changes.")
+        }
+    }
+
+    /** Asks which login to use when the Keychain's and settings.toml's differ. Returns true when it asked. */
+    @discardableResult
+    private func checkQRZConflict() -> Bool {
+        guard let conflict = QRZAccount.conflict else { return false }
+        qrzConflict = (conflict.keychain.username, conflict.toml.username)
+        return true
+    }
+
+    private func resolvedQRZConflict() {
+        qrzConflict = nil
+        qrzSaved = QRZAccount.isConfigured
+        qrzUser = QRZAccount.username
+        if let call = qrzPendingLookup {
+            qrzPendingLookup = nil
+            lookUpOnQRZ(call)
+        }
+    }
+
+    private var qrzSource: String {
+        if QRZAccount.keychainLogin != nil { return " (saved)" }
+        if QRZAccount.tomlLogin != nil { return " (from settings.toml)" }
+        return ""
+    }
+
+    /** The callsign typed in To (without its SSID), when it looks like one and isn't an address. */
+    private var typedCallsign: String? {
+        let text = address.trimmingCharacters(in: .whitespaces).uppercased()
+        guard !text.contains("@"), text.range(of: #"^[A-Z0-9]{1,3}[0-9][A-Z]{1,4}(-[0-9]{1,2})?$"#,
+                                                options: .regularExpression) != nil else { return nil }
+        return String(text.split(separator: "-").first ?? "")
+    }
+
+    /** People from Contacts matching what's typed in To, and a QRZ.com lookup when it's a callsign. */
+    @ViewBuilder private var suggestions: some View {
+        let typed = address.trimmingCharacters(in: .whitespaces)
+        if !typed.isEmpty, typed != picked {
+            ForEach(contacts.matches(typed, emailOnly: route != .messages)) { entry in
+                Button { choose(entry.value) } label: {
+                    HStack {
+                        Image(systemName: entry.isEmail ? "envelope" : "phone").foregroundStyle(.secondary)
+                        Text(entry.name.isEmpty ? entry.value : entry.name)
+                        Spacer()
+                        if !entry.name.isEmpty { Text(entry.value).foregroundStyle(.secondary) }
+                    }
+                    .font(.callout)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if let call = typedCallsign {
+                Button { lookUpOnQRZ(call) } label: {
+                    HStack {
+                        Image(systemName: "magnifyingglass")
+                        Text(qrzSaved ? "Look up \(call)'s email on QRZ.com" : "Log in to QRZ.com below to look up \(call)")
+                        if qrzBusy { Spacer(); ProgressView().controlSize(.small) }
+                    }
+                    .font(.callout)
+                }
+                .buttonStyle(.borderless)
+                .disabled(!qrzSaved || qrzBusy)
+            }
+        }
+        if !contacts.canRead && contacts.access != .notDetermined {
+            Text("Contacts access is off, so typing doesn't suggest people; the Contacts button still works. Turn it on in System Settings or Settings › Privacy & Security › Contacts.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if let qrzStatus { Text(qrzStatus).font(.caption).foregroundStyle(.secondary) }
+    }
+
+    /** The QRZ.com login, kept in the Keychain, used to look up a callsign's email address. */
+    private var qrzLogin: some View {
+        Section {
+            DisclosureGroup("QRZ.com login" + (qrzSaved ? qrzSource : "")) {
+                if QRZAccount.keychainLogin == nil, let toml = QRZAccount.tomlLogin {
+                    Text("Using the login in settings.toml ([qrz] username \(toml.username)). Save one here to keep it in the Keychain instead.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                TextField("QRZ.com user name", text: $qrzUser)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                SecureField(QRZAccount.keychainLogin != nil ? "Password (saved; type to replace)" : "Password", text: $qrzPassword)
+                HStack {
+                    Button("Save") {
+                        if QRZAccount.save(username: qrzUser, password: qrzPassword) {
+                            qrzPassword = ""
+                            qrzSaved = true
+                            qrzStatus = "QRZ.com login saved."
+                        } else {
+                            qrzStatus = "Couldn't save the QRZ.com password in the Keychain."
+                        }
+                    }
+                    .disabled(qrzUser.trimmingCharacters(in: .whitespaces).isEmpty || qrzPassword.isEmpty)
+                    if QRZAccount.keychainLogin != nil {
+                        Button("Forget", role: .destructive) {
+                            QRZAccount.forget()
+                            qrzSaved = QRZAccount.isConfigured
+                            qrzStatus = qrzSaved ? "Keychain login removed; the login in settings.toml is used now."
+                                                 : "QRZ.com login removed."
+                        }
+                    }
+                }
+                Text("Type a callsign in To to look up the email address the ham lists on QRZ.com. Email addresses come only with a QRZ XML Logbook Data subscription. The password stays in the Keychain on this device; a [qrz] username and password in settings.toml are used when the Keychain has none.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func choose(_ value: String) {
+        address = value
+        picked = value
+        qrzStatus = nil
+    }
+
+    private func lookUpOnQRZ(_ call: String) {
+        if checkQRZConflict() {
+            qrzPendingLookup = call
+            return
+        }
+        qrzBusy = true
+        qrzStatus = nil
+        Task {
+            do {
+                let entry = try await QRZClient.shared.lookup(call)
+                if let email = entry.email {
+                    choose(email)
+                    qrzStatus = "\(entry.callsign)\(entry.name.isEmpty ? "" : " (\(entry.name))") on QRZ.com: \(email)"
+                } else {
+                    qrzStatus = "QRZ.com has no email address for \(entry.callsign)\(entry.name.isEmpty ? "" : " (\(entry.name))"). It needs a QRZ XML subscription, and the ham must list one."
+                }
+            } catch {
+                qrzStatus = error.localizedDescription
+            }
+            qrzBusy = false
+        }
     }
 
     private func send() {
         let to = address.trimmingCharacters(in: .whitespaces)
+        recentStore = RecentAddresses.adding(to, to: recentStore)
         switch route {
         case .aprs:
             Task {
@@ -293,7 +481,7 @@ struct EmailView: View {
         case .messages:
             #if os(macOS)
             if let service = NSSharingService(named: .composeMessage), service.canPerform(withItems: [bodyText]) {
-                service.recipients = [to]
+                if !to.isEmpty { service.recipients = [to] }
                 service.perform(withItems: [bodyText])
                 result = "Opened in Messages; press Return there to send."
             } else {

@@ -34,7 +34,17 @@ if not re.search(r"^\s*DEVELOPMENT_TEAM:", s, re.M):
     s = re.sub(r'^(\s*)(CURRENT_PROJECT_VERSION: "[^"]*"\n)',
                rf"\1\2\1# Stable signing with KC9KKO's team keeps Keychain access approved between builds.\n\1DEVELOPMENT_TEAM: {team}\n",
                s, count=1, flags=re.M)
-if s != before: open(p, "w").write(s); print("  project.yml: bundle ID and signing team")
+# Contacts (Send email or iMessage picks the recipient from Contacts): usage text and the Mac entitlement.
+contacts = "APRSERJi lets you pick a phone number or email address from Contacts to send a message or email to."
+if "NSContactsUsageDescription" not in s:
+    s = re.sub(r"^(\s*)(UIFileSharingEnabled: true\n)",
+               rf"\1\2\1NSContactsUsageDescription: &contactsUsage {contacts}\n", s, count=1, flags=re.M)
+    s = re.sub(r"^(\s*)(NSBluetoothAlwaysUsageDescription: [^\n]*\n)",
+               r"\1\2\1NSContactsUsageDescription: *contactsUsage\n", s, count=1, flags=re.M)
+if "personal-information.addressbook" not in s:
+    s = re.sub(r"^(\s*)(com\.apple\.security\.personal-information\.location: true\n)",
+               r"\1\2\1com.apple.security.personal-information.addressbook: true\n", s, count=1, flags=re.M)
+if s != before: open(p, "w").write(s); print("  project.yml: bundle ID, signing team and Contacts access")
 p = ".github/workflows/apple.yml"
 try:
     s = open(p).read(); before = s
@@ -75,7 +85,10 @@ for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift"):
         s = open(p).read(); before = s
         for old, new in (("https://github.com/kj4dxk/APRSERJi/releases", "https://github.com/jpwatters/APRSERJi/releases"),
                          ("/kj4dxk/APRSERJi/releases/tag/", "/jpwatters/APRSERJi/releases/tag/"),
-                         ("api.github.com/repos/kj4dxk/APRSERJi/releases", "api.github.com/repos/jpwatters/APRSERJi/releases")):
+                         ("api.github.com/repos/kj4dxk/APRSERJi/releases", "api.github.com/repos/jpwatters/APRSERJi/releases"),
+                         # About and Check for updates: the Apple fork link opens the signed Mac releases.
+                         ('fork", URL(string: "https://github.com/jpwatters/APRSERJi")!)',
+                          'fork", URL(string: "https://github.com/kc9kko/APRSERJi-MacOS/releases")!)')):
             s = s.replace(old, new)
         if s != before: open(p, "w").write(s); print(f"  {p}: releases from jpwatters/APRSERJi")
     except FileNotFoundError:
