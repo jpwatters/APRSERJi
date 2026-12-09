@@ -179,7 +179,7 @@ Under the ranges in the map's settings panel, **View** filters what the map show
 
 ### Stations
 
-A searchable list of everything heard on APRS-IS and RF, filtered by stations, weather or objects and sorted by distance, last heard or callsign. Station details show position, grid square, distance and bearing, movement, the weather report, telemetry (PARM names, UNITs, EQNS scaling and named BITS), owner, path, packet count and PHG coverage, with **Message**, **Show on map** and **WHO-IS**.
+A searchable list of everything heard on APRS-IS and RF (every search field in the app takes `*` and `?` wildcards: `KC9*`, `*-9`), filtered by stations, weather or objects and sorted by distance, last heard or callsign. Station details show position, grid square, distance and bearing, movement, the weather report, telemetry (PARM names, UNITs, EQNS scaling and named BITS), owner, path, packet count and PHG coverage, with **Message**, **Show on map** and **WHO-IS**.
 
 ### Messages
 

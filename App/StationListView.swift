@@ -37,10 +37,10 @@ struct StationListView: View {
     @State private var search = ""
 
     private var visible: [StationDetail] {
-        let query = search.trimmingCharacters(in: .whitespaces).uppercased()
+        let query = SearchPattern(search)
         let matching = stations.filter { station in
-            filter.includes(station) && (query.isEmpty || station.callsign.uppercased().contains(query)
-                || station.comment.uppercased().contains(query) || (station.owner?.uppercased().contains(query) ?? false))
+            filter.includes(station) && (query.matches(station.callsign) || query.matches(station.comment)
+                || query.matches(station.owner ?? ""))
         }
         switch sort {
         case .distance:
@@ -63,7 +63,7 @@ struct StationListView: View {
                 content
             }
             .navigationTitle("Stations")
-            .alwaysSearchable(text: $search, prompt: "Callsign or comment")
+            .alwaysSearchable(text: $search, prompt: "Callsign or comment (* ? wildcards)")
             .toolbar {
                 ToolbarItem {
                     Menu {

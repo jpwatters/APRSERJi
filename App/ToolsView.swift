@@ -171,7 +171,7 @@ struct PacketMonitorView: View {
             }
         }
         .navigationTitle("Packet monitor")
-        .alwaysSearchable(text: $search, prompt: "Callsign or text")
+        .alwaysSearchable(text: $search, prompt: "Callsign or text (* ? wildcards)")
         .task {
             while !Task.isCancelled {
                 if !paused { refresh() }
@@ -181,10 +181,10 @@ struct PacketMonitorView: View {
     }
 
     private func refresh() {
-        let q = search.uppercased()
+        let query = SearchPattern(search)
         shown = core.packetLogEntries.filter { e in
             (port == "All" || e.port == port) && (direction == "Both" || e.direction == direction) &&
-                (q.isEmpty || e.line.uppercased().contains(q))
+                query.matches(e.line)
         }.suffix(1000)
     }
 
@@ -307,7 +307,8 @@ struct PlatformsView: View {
     }
 
     var body: some View {
-        let groups = Dictionary(grouping: all.filter { search.isEmpty || ($0.platform ?? "").localizedCaseInsensitiveContains(search) || $0.callsign.localizedCaseInsensitiveContains(search.uppercased()) }) { $0.platform ?? "Unknown (\($0.destination))" }
+        let query = SearchPattern(search)
+        let groups = Dictionary(grouping: all.filter { query.matches($0.platform ?? "") || query.matches($0.callsign) }) { $0.platform ?? "Unknown (\($0.destination))" }
         List {
             ForEach(groups.keys.sorted { (groups[$0]?.count ?? 0) > (groups[$1]?.count ?? 0) }, id: \.self) { platform in
                 DisclosureGroup("\(platform) — \(groups[platform]?.count ?? 0)") {
@@ -325,7 +326,7 @@ struct PlatformsView: View {
                 ContentUnavailableView.search(text: search)
             }
         }
-        .alwaysSearchable(text: $search, prompt: "Platform or callsign")
+        .alwaysSearchable(text: $search, prompt: "Platform or callsign (* ? wildcards)")
         .navigationTitle("Platforms")
         .safeAreaInset(edge: .bottom) {
             Text("Device identification © aprs.fi / OH7LZB, CC BY-SA 2.0 (github.com/aprsorg/aprs-deviceid)")
@@ -372,10 +373,10 @@ struct HistoryView: View {
     @State private var search = ""
 
     var body: some View {
-        List(calls.filter { search.isEmpty || $0.contains(search.uppercased()) }, id: \.self) { call in
+        List(calls.filter { SearchPattern(search).matches($0) }, id: \.self) { call in
             NavigationLink(call) { HistoryDetail(core: core, callsign: call, report: telemetry[call], onShowOnMap: onShowOnMap) }
         }
-        .alwaysSearchable(text: $search, prompt: "Callsign")
+        .alwaysSearchable(text: $search, prompt: "Callsign (* ? wildcards)")
         .navigationTitle("Station history")
         .task { calls = (try? await core.archivedCallsigns()) ?? [] }
     }
@@ -742,5 +743,40 @@ extension View {
         #else
         searchable(text: text, prompt: Text(prompt))
         #endif
+    }
+}
+
+/**
+ What a search field matches. Plain text matches anywhere, ignoring case. With * (any run of characters) or
+ ? (one character) the whole value must match: KC9* starts with KC9, *-9 ends in -9, Yaesu FT?D, *Kenwood*.
+ */
+struct SearchPattern {
+    private let text: String
+    private let regex: NSRegularExpression?
+
+    init(_ query: String) {
+        text = query.trimmingCharacters(in: .whitespaces)
+        if text.contains("*") || text.contains("?") {
+            let body = text.map { ch -> String in
+                switch ch {
+                case "*": return ".*"
+                case "?": return "."
+                default: return NSRegularExpression.escapedPattern(for: String(ch))
+                }
+            }.joined()
+            regex = try? NSRegularExpression(pattern: "^" + body + "$", options: [.caseInsensitive])
+        } else {
+            regex = nil
+        }
+    }
+
+    var isEmpty: Bool { text.isEmpty }
+
+    func matches(_ value: String) -> Bool {
+        if text.isEmpty { return true }
+        if let regex {
+            return regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
+        }
+        return value.localizedCaseInsensitiveContains(text)
     }
 }

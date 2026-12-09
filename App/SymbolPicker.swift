@@ -54,7 +54,7 @@ struct SymbolPicker: View {
         let names = table == "/" ? AprsSymbolNames.primary : AprsSymbolNames.alternate
         return chars.filter { c in
             guard let name = names[c] else { return false }
-            return search.isEmpty || name.localizedCaseInsensitiveContains(search)
+            return SearchPattern(search).matches(name)
         }
     }
 
@@ -98,7 +98,7 @@ struct SymbolPicker: View {
             }
             .padding()
             .navigationTitle("Symbol")
-            .alwaysSearchable(text: $search, prompt: "Symbol name")
+            .alwaysSearchable(text: $search, prompt: "Symbol name (* ? wildcards)")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .onAppear {
                 let first = String(selection.prefix(1))
