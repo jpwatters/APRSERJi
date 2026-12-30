@@ -46,6 +46,16 @@ final class GPSTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         status = nil
     }
 
+    /** Lets Core Location keep delivering fixes while the app runs in the background (iPhone and iPad). */
+    func allowBackground(_ allowed: Bool) {
+        #if os(iOS)
+        guard manager.allowsBackgroundLocationUpdates != allowed else { return }
+        manager.allowsBackgroundLocationUpdates = allowed
+        manager.pausesLocationUpdatesAutomatically = !allowed
+        manager.showsBackgroundLocationIndicator = allowed
+        #endif
+    }
+
     /** Back to Core Location after an external GPS is turned off. */
     func endExternal() {
         guard external else { return }

@@ -53,8 +53,12 @@ struct ReleaseView: View {
     private func projectLink(_ title: String, _ url: URL) -> some View {
         LabeledContent {
             HStack {
+                // Borderless, so on iPhone and iPad a tap in the row opens only the control tapped (in a Form,
+                // a row of plain buttons acts as one button that fires them all).
                 Link("Visit", destination: url).accessibilityLabel("Visit \(title)")
+                    .buttonStyle(.borderless)
                 ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                    .buttonStyle(.borderless)
                     .accessibilityLabel("Share \(title)")
                 Button {
                     #if os(macOS)

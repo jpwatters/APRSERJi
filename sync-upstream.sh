@@ -41,10 +41,13 @@ if "NSContactsUsageDescription" not in s:
                rf"\1\2\1NSContactsUsageDescription: &contactsUsage {contacts}\n", s, count=1, flags=re.M)
     s = re.sub(r"^(\s*)(NSBluetoothAlwaysUsageDescription: [^\n]*\n)",
                r"\1\2\1NSContactsUsageDescription: *contactsUsage\n", s, count=1, flags=re.M)
+# Run in background / Keep running when locked need the location background mode on iPhone and iPad.
+if "UIBackgroundModes" not in s:
+    s = re.sub(r"^(\s*)(UIFileSharingEnabled: true\n)", r"\1\2\1UIBackgroundModes: [location]\n", s, count=1, flags=re.M)
 if "personal-information.addressbook" not in s:
     s = re.sub(r"^(\s*)(com\.apple\.security\.personal-information\.location: true\n)",
                r"\1\2\1com.apple.security.personal-information.addressbook: true\n", s, count=1, flags=re.M)
-if s != before: open(p, "w").write(s); print("  project.yml: bundle ID, signing team and Contacts access")
+if s != before: open(p, "w").write(s); print("  project.yml: bundle ID, signing team, Contacts and background location")
 p = ".github/workflows/apple.yml"
 try:
     s = open(p).read(); before = s
@@ -80,12 +83,14 @@ try:
 except FileNotFoundError:
     pass
 # Releases link and update check: this fork's releases.
-for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift"):
+for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift", "App/QRZ.swift"):
     try:
         s = open(p).read(); before = s
         for old, new in (("https://github.com/kj4dxk/APRSERJi/releases", "https://github.com/jpwatters/APRSERJi/releases"),
                          ("/kj4dxk/APRSERJi/releases/tag/", "/jpwatters/APRSERJi/releases/tag/"),
                          ("api.github.com/repos/kj4dxk/APRSERJi/releases", "api.github.com/repos/jpwatters/APRSERJi/releases"),
+                         # The QRZ.com password stays under this fork's Keychain service.
+                         ('"org.aprserji.app.qrz"', '"com.kc9kko.APRSERJi.qrz"'),
                          # About and Check for updates: the Apple fork link opens the signed Mac releases.
                          ('fork", URL(string: "https://github.com/jpwatters/APRSERJi")!)',
                           'fork", URL(string: "https://github.com/kc9kko/APRSERJi-MacOS/releases")!)')):
@@ -94,7 +99,7 @@ for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift"):
     except FileNotFoundError:
         pass
 PY
-  local files=(project.yml .github/workflows/apple.yml App/APRSERJiApp.swift App/ReleaseView.swift README.md)
+  local files=(project.yml .github/workflows/apple.yml App/APRSERJiApp.swift App/ReleaseView.swift App/QRZ.swift README.md)
   if [ -n "$(git status --porcelain -- $files)" ]; then
     git add -- ${^files}(N)   # only the ones that exist
     git commit -q -m "Keep KC9KKO's bundle ID, signing team, releases and README notes; GitHub Actions builds only"

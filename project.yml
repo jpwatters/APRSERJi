@@ -38,6 +38,8 @@ targets:
         NSBonjourServices: &bonjour
           - _kiss-tnc._tcp
         UIFileSharingEnabled: true
+        # Run in background / Keep running when locked: a low-power location stream keeps the app running.
+        UIBackgroundModes: [location]
         NSContactsUsageDescription: &contactsUsage APRSERJi lets you pick a phone number or email address from Contacts to send a message or email to.
         LSSupportsOpeningDocumentsInPlace: true
     sources:

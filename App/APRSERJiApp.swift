@@ -233,6 +233,11 @@ private struct StationMap: View {
     @AppStorage("gpsOn") private var gpsOn = false
     /** Auto connect at launch (Map Settings switch) and how many seconds to count down first. */
     @AppStorage("autoConnectEnabled") private var autoConnectEnabled = true
+    #if os(iOS)
+    /** Keep running off screen (iPhone and iPad): when switched away from, and when the screen is locked. */
+    @AppStorage(BackgroundKeeper.backgroundKey) private var runInBackground = false
+    @AppStorage(BackgroundKeeper.lockedKey) private var keepRunningWhenLocked = false
+    #endif
     @AppStorage("autoConnectSeconds") private var autoConnectSeconds = 15
     @State private var releasePage: ReleasePage?
     @State private var importingLegacyStation = false
@@ -358,6 +363,10 @@ private struct StationMap: View {
             }
             .onAppear {
                 SatellitesView.loadAtLaunch(core: core)
+                #if os(iOS)
+                BackgroundKeeper.shared.gps = gps
+                BackgroundKeeper.shared.settingsChanged()
+                #endif
                 DispatchQueue.global(qos: .utility).async { TileCache.prune(maxBytes: TileCache.budgetBytes) }
                 startBeaconGPSIfNeeded()
                 refreshSavedPasscode()
@@ -452,10 +461,20 @@ private struct StationMap: View {
             .onChange(of: scenePhase) { _, phase in
                 keepScreenOn(phase == .active)
                 if phase == .background {
+                    #if os(iOS)
+                    // GPS keeps running only while Run in background or Keep running when locked keeps the app going.
+                    if !BackgroundKeeper.shared.enteredBackground() { gps.stop() }
+                    #else
                     gps.stop()
+                    #endif
                     if !Tour.enabled { try? PortableSettingsDisk.saveCurrent() }
                 }
-                if phase == .active { startBeaconGPSIfNeeded() }
+                if phase == .active {
+                    #if os(iOS)
+                    BackgroundKeeper.shared.becameActive()
+                    #endif
+                    startBeaconGPSIfNeeded()
+                }
                 if phase == .active && tab == 1 { clearUnread() }
             }
             .fileExporter(isPresented: $savingStationProfile, document: stationProfile, contentType: .xml,
@@ -680,11 +699,28 @@ private struct StationMap: View {
         scheduleAutoConnect()
     }
 
+    #if os(iOS)
+    /** Run in background and Keep running when locked (Settings tab, iPhone and iPad). */
+    private var backgroundSwitches: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Run in background", isOn: $runInBackground)
+            Toggle("Keep running when locked", isOn: $keepRunningWhenLocked)
+            Text("Keeps the APRS-IS connection, beaconing and message notifications going when you switch to another app or lock the screen. iOS shows the blue location indicator meanwhile, and it uses more battery. Telling a lock from switching apps needs a passcode on this device.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onChange(of: runInBackground) { _, _ in BackgroundKeeper.shared.settingsChanged() }
+        .onChange(of: keepRunningWhenLocked) { _, _ in BackgroundKeeper.shared.settingsChanged() }
+    }
+    #endif
+
     /** The callsign, server, port, messaging and passcode, the connect row and the station profiles (Settings tab). */
     private var connectionSettings: some View {
         VStack(spacing: 10) {
             connectionFields
             connectionSwitchesBar
+            #if os(iOS)
+            backgroundSwitches
+            #endif
             Divider()
             Button("Save APRSERJi station profile…") { exportStationProfile() }
             Button("Import APRSIS32 station profile…") { importingLegacyStation = true }
