@@ -295,7 +295,7 @@ struct ObjectsView: View {
                 ForEach(objects) { object in
                     let status = core.entityStatuses.first { $0.id == object.id }
                     HStack {
-                        Image(systemName: AprsSymbol.info(table: String(object.symbol.prefix(1)), symbol: String(object.symbol.dropFirst().prefix(1))).image)
+                        AprsSymbolImage(name: AprsSymbol.info(table: String(object.symbol.prefix(1)), symbol: String(object.symbol.dropFirst().prefix(1))).image)
                         VStack(alignment: .leading) {
                             Text(object.name).font(.headline.monospaced())
                                 .strikethrough(!object.alive)

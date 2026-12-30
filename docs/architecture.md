@@ -35,3 +35,10 @@ The current APRSERJi build compiles the pinned core sources directly with Kotlin
 | Durable chat | Use a SQLite adapter for per-account history and outbox transactions, and Keychain for APRS-IS passcodes if stored. Have the shared chat session own message delivery. [Keychain Services](https://developer.apple.com/documentation/security/keychain-services) |
 
 The app now includes station reception, selectable OSM raster maps, foreground GPS following and two-way chat with a durable outbox. Apple supplies only the SQLite adapter; the schema, retry and ACK handling come from the same core revision as the Android and Windows clients. Offline regional search, walking and driving routes, and device radio adapters are future work.
+
+## Shared APRS artwork
+
+The pinned core owns assets/aprs-symbols: canonical SVGs, native PNG derivatives
+and an integrity manifest. The app consumes these resources directly; see
+shared/aprs-core/SHARED-ARTWORK.md before changing artwork. Platform UI and
+application branding stay in their host repositories.

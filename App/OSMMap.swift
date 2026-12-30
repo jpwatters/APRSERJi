@@ -1193,10 +1193,10 @@ struct OSMMap: NativeMapRepresentable {
 
         #if os(macOS)
         private func makeLocationGlyph() -> NSImage? { NSImage(systemSymbolName: "location.fill", accessibilityDescription: nil) }
-        private func makeGlyph(_ name: String) -> NSImage? { NSImage(systemSymbolName: name, accessibilityDescription: nil) }
+        private func makeGlyph(_ name: String) -> NSImage? { SharedAprsArtwork.image(named: name) ?? NSImage(systemSymbolName: name.hasPrefix("aprs|") ? "mappin" : name, accessibilityDescription: nil) }
         #else
         private func makeLocationGlyph() -> UIImage? { UIImage(systemName: "location.fill") }
-        private func makeGlyph(_ name: String) -> UIImage? { UIImage(systemName: name) }
+        private func makeGlyph(_ name: String) -> UIImage? { SharedAprsArtwork.image(named: name) ?? UIImage(systemName: name.hasPrefix("aprs|") ? "mappin" : name) }
         #endif
     }
 }

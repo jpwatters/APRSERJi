@@ -82,7 +82,7 @@ struct SymbolPicker: View {
                                 dismiss()
                             } label: {
                                 VStack(spacing: 4) {
-                                    Image(systemName: info.image).font(.title3)
+                                    AprsSymbolImage(name: info.image).font(.title3)
                                     Text(AprsSymbolNames.name(table: table, symbol: symbol) ?? info.name)
                                         .font(.caption).multilineTextAlignment(.center).lineLimit(2)
                                     Text(key).font(.caption2.monospaced()).foregroundStyle(.secondary)

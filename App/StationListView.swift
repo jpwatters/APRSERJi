@@ -151,7 +151,7 @@ private struct StationRow: View {
 struct StationBadge: View {
     let station: StationDetail
     var body: some View {
-        Image(systemName: station.symbolInfo.image)
+        AprsSymbolImage(name: station.symbolInfo.image)
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 32, height: 32)

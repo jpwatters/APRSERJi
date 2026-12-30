@@ -2,7 +2,7 @@ import AprsCore
 import CoreLocation
 import SwiftUI
 
-/** Readable names and SF Symbols for the APRS symbols people meet most often. */
+/** Readable names with shared APRS artwork and a system-image fallback. */
 enum AprsSymbol {
     struct Info {
         let name: String
@@ -77,6 +77,11 @@ enum AprsSymbol {
     ]
 
     static func info(table: String, symbol: String) -> Info {
+        let fallback = systemInfo(table: table, symbol: symbol)
+        return Info(name: fallback.name, image: SharedAprsArtwork.identifier(table: table, symbol: symbol) ?? fallback.image)
+    }
+
+    private static func systemInfo(table: String, symbol: String) -> Info {
         guard let code = symbol.first else { return Info(name: "Unknown symbol", image: "mappin") }
         if table == "/" {
             return primary[code] ?? Info(name: AprsSymbolNames.primary[code] ?? "Symbol /\(code)", image: "mappin")
@@ -100,9 +105,6 @@ enum AprsSymbol {
 extension StationDetail {
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
     var symbolInfo: AprsSymbol.Info {
-        if kind == "object" || kind == "item", symbolTable == "/" , symbol == "/" {
-            return AprsSymbol.Info(name: "Object", image: "flag.fill")
-        }
         return AprsSymbol.info(table: symbolTable, symbol: symbol)
     }
     var heardAt: Date { Date(timeIntervalSince1970: Double(heardAtMillis) / 1000) }

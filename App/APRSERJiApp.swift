@@ -888,7 +888,7 @@ private struct StationMap: View {
                                         }
                                     } label: {
                                         HStack(spacing: 8) {
-                                            Image(systemName: station.image)
+                                            AprsSymbolImage(name: station.image)
                                                 .frame(width: 18)
                                                 .foregroundStyle(station.watched ? Color.yellow
                                                                  : station.callsign.isEmpty ? Color.blue : Color.accentColor)
