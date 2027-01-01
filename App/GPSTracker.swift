@@ -121,7 +121,11 @@ final class GPSTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
             manager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse, .authorizedAlways:
             status = "Waiting for location"
+            #if os(tvOS)
+            manager.requestLocation()  // Apple TV: one approximate fix, no continuous updates.
+            #else
             manager.startUpdatingLocation()
+            #endif
         case .denied, .restricted:
             stop()
             status = "Allow location access in Settings to track your position."

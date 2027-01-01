@@ -6,7 +6,7 @@ they were last brought up to date for, and make-docs.sh says so when a newer rel
 """
 import os
 
-NARRATIVE_VERSION = "0.5.30"
+NARRATIVE_VERSION = "0.5.31"
 VERSION = os.environ.get("APRSERJI_DOC_VERSION", "0.5.17 (build 21)")
 DATE = os.environ.get("APRSERJI_DOC_DATE", "December 6, 2026")
 HEAD = os.environ.get("APRSERJI_DOC_HEAD", "10f876b")
@@ -330,6 +330,11 @@ LOG = [
     ("Seven tabs and remembered GPS (0.5.23)",
      "iPhone and iPad got their own tab bar so all seven tabs show instead of four and More; GPS and Auto connect "
      "switches sit beside Connect, and GPS turned on stays on across launches."),
+    ("Apple TV (0.5.31)",
+     "A tvOS target runs the shared core (now built with tvOS slices) and the shared connection model with its "
+     "own screens for the Siri Remote: map, stations, messages, bulletins and settings. The iPhone, iPad and Mac "
+     "screens are fenced out of the tvOS build; data types they share with it stay in. It has a layered Apple TV "
+     "icon and Top Shelf images, and install-iphone.command installs it on paired Apple TVs."),
     ("Widgets, Apple HomeView and Siri (0.5.30)",
      "Apple HomeView takes no third-party apps but shows a connected iPhone's or iPad's small widgets, so the "
      "iPhone app gained status, nearby-station and message widgets fed through an app group from the same "
@@ -357,12 +362,12 @@ LOG = [
     ("KJ4DXK's 0.5.24 and 0.5.25",
      "His edition now carries this fork's controls, so the merge for 0.5.25 took his files with the identity kept."),
     ("Releases",
-     "0.2.0 through 0.5.13, 0.5.17, 0.5.18, 0.5.20 through 0.5.23, 0.5.25 through 0.5.30 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
+     "0.2.0 through 0.5.13, 0.5.17, 0.5.18, 0.5.20 through 0.5.23, 0.5.25 through 0.5.31 on jpwatters/APRSERJi; 0.5.10 onward also on kc9kko/APRSERJi-MacOS "
      "(0.5.14–0.5.16 are KJ4DXK's releases). 0.5.12 is the first disk image with the tour; 0.5.17 adds "
      "Readme.PDF and architecture.pdf and KJ4DXK's merge; 0.5.18 is the first with its documents made by "
      "make-docs.sh; 0.5.20 adds the Settings tab, station profiles, map groups and KJ4DXK's 0.5.19 (0.5.19 is "
      "his release); 0.5.21 puts the fields back in the map panel and lets my own stations give way to my location; 0.5.22 imports a station profile while connected; 0.5.23 shows all seven tabs; 0.5.25 merges KJ4DXK's 0.5.24 and "
-     "0.5.25 (his releases); 0.5.26 keeps searches in view and adds wildcards; 0.5.27 adds Messages and Mail to Send email; 0.5.28 picks the recipient from Contacts or QRZ.com; 0.5.29 can keep running when locked; 0.5.30 adds widgets (also on Apple HomeView) and Siri actions."),
+     "0.5.25 (his releases); 0.5.26 keeps searches in view and adds wildcards; 0.5.27 adds Messages and Mail to Send email; 0.5.28 picks the recipient from Contacts or QRZ.com; 0.5.29 can keep running when locked; 0.5.30 adds widgets (also on Apple HomeView) and Siri actions; 0.5.31 adds the Apple TV app."),
 ]
 
 FILE_NOTES = {

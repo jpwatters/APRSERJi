@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 #if os(macOS)
 import Darwin
 #endif
@@ -896,3 +897,4 @@ struct CatRigSection: View {
         #endif
     }
 }
+#endif

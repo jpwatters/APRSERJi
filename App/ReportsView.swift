@@ -2,6 +2,8 @@ import AprsCore
 import CoreLocation
 import SwiftUI
 
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
+#endif  // shared with the Apple TV app:
 /** An object or item this station publishes, as saved in settings. */
 struct ObjectSetting: Codable, Identifiable, Equatable {
     var id = UUID().uuidString
@@ -82,7 +84,9 @@ struct ObjectSetting: Codable, Identifiable, Equatable {
                   shapeClosed: shapeClosed, shapeStyle: shapeStyle)
     }
 }
+#if !os(tvOS)
 
+#endif  // shared with the Apple TV app:
 /** A bulletin sent on a schedule. */
 struct BulletinSetting: Codable, Identifiable, Equatable {
     var id = UUID().uuidString
@@ -99,7 +103,9 @@ struct BulletinSetting: Codable, Identifiable, Equatable {
                           enabled: enabled, toInternet: toInternet, toRadio: toRadio)
     }
 }
+#if !os(tvOS)
 
+#endif  // shared with the Apple TV app:
 /** Codable lists kept in UserDefaults. */
 enum SavedList {
     static func load<T: Decodable>(_ key: String, _ d: UserDefaults = .standard) -> [T] {
@@ -111,6 +117,7 @@ enum SavedList {
         if let data = try? JSONEncoder().encode(list) { d.set(data, forKey: key) }
     }
 }
+#if !os(tvOS)
 
 /** Pushes the saved reports, automatic answers and services to the engine. Called once a second. */
 enum ReportsSync {
@@ -527,3 +534,4 @@ struct QruQuerySection: View {
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 import AprsCore
 import CoreLocation
 import SwiftUI
@@ -372,3 +373,4 @@ enum Nicknames {
         (try? String(data: JSONEncoder().encode(names), encoding: .utf8)) ?? ""
     }
 }
+#endif

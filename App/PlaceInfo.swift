@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 import CoreLocation
 import SwiftUI
 #if os(macOS)
@@ -181,3 +182,4 @@ struct PlaceInfoView: View {
         #endif
     }
 }
+#endif

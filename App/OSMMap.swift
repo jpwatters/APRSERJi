@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 import AprsCore
 import MapKit
 import SwiftUI
@@ -1200,3 +1201,4 @@ struct OSMMap: NativeMapRepresentable {
         #endif
     }
 }
+#endif

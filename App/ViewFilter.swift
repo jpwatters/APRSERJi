@@ -85,6 +85,7 @@ struct ViewFilter {
     }
 }
 
+#if !os(tvOS)  // The View settings row of the map panel; not in the Apple TV app.
 /** The View row under the receive ranges: a filter menu and the watch list. Every choice is saved. */
 struct ViewSettingsRow: View {
     /** Watch list as applied to the current connection, to know when Apply is needed. */
@@ -192,3 +193,4 @@ struct ViewSettingsRow: View {
         source = .all; maxAgeMinutes = 0; maxMiles = 0; only = ""
     }
 }
+#endif

@@ -5,6 +5,7 @@ import MapKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 // State and county boundaries, Interstates, US highways, state roads and county roads.
 // Drawn from the Census Bureau's TIGERweb map service when online, and from files the user imports
 // (Census TIGER/Line or cartographic boundary shapefiles, GeoJSON, KML/KMZ) for offline use.
@@ -1147,3 +1148,4 @@ struct ReferenceLayersSection: View {
 
     }
 }
+#endif

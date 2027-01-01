@@ -4,6 +4,7 @@ import CryptoKit
 import MapKit
 import SwiftUI
 
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 /**
  * Map tiles kept on disk, per tile server, so the map works offline. Tiles the map loads are always cached;
  * the preloader can also fetch an area ahead of time — only from servers whose policy allows it.
@@ -288,3 +289,4 @@ struct OfflineMapsView: View {
         #endif
     }
 }
+#endif

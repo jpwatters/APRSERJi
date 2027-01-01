@@ -7,6 +7,8 @@ import CoreLocation
 import SwiftUI
 import UniformTypeIdentifiers
 
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
+#endif  // shared with the Apple TV app:
 /** The Tools tab's pages, so a page can also be opened from code (the screenshot tour). */
 enum ToolPage: String, CaseIterable, Hashable {
     case objects, beaconJournal = "beacon-journal", packetMonitor = "packet-monitor", email
@@ -47,6 +49,7 @@ enum ToolPage: String, CaseIterable, Hashable {
         }
     }
 }
+#if !os(tvOS)
 
 /** The Tools tab: monitors, lists and utilities. */
 struct ToolsView: View {
@@ -1004,3 +1007,4 @@ extension View {
         #endif
     }
 }
+#endif

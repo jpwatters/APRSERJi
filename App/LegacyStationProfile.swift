@@ -98,6 +98,7 @@ struct LegacyStationProfile {
     }
 }
 
+#if !os(tvOS)
 /** The station profile file handed to the save panel. */
 struct StationProfileFile: FileDocument {
     static var readableContentTypes: [UTType] { [.xml] }
@@ -110,3 +111,4 @@ struct StationProfileFile: FileDocument {
         FileWrapper(regularFileWithContents: data)
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 import Foundation
 import SwiftUI
 #if os(macOS)
@@ -121,3 +122,4 @@ struct ReleaseView: View {
         }
     }
 }
+#endif

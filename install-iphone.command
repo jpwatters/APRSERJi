@@ -1,6 +1,7 @@
 #!/bin/zsh -l
 # Builds APRSERJi for iPhone/iPad and its Apple Watch companion (signed with your team), installs the
-# iPhone app on each connected iPhone/iPad and launches it, and installs the Watch app on each paired Watch.
+# iPhone app on each connected iPhone/iPad and launches it, installs the Watch app on each paired Watch,
+# and builds, installs and launches the Apple TV app on each paired Apple TV.
 cd ~/src/APRSERJi
 LOG=.cbuild/iphone.log
 devices() {  # identifier,udid of each reachable physical device of platform $1
@@ -57,5 +58,25 @@ for x in d["result"]["devices"]:
     }
   done
   [ -n "$WATCHES" ] || echo "No paired Apple Watch is reachable (turn on Developer Mode on the Watch and keep it near the iPhone)."
+
+  # Apple TV: built only when a paired Apple TV is reachable (pair it once in Xcode's Devices and Simulators).
+  TVS=($(devices tvOS))
+  if [ -n "$TVS" ]; then
+    echo "== Apple TV build =="
+    xcodebuild -project APRSERJi.xcodeproj -scheme APRSERJi-tvOS -configuration Debug \
+      -destination 'generic/platform=tvOS' -derivedDataPath build/DeviceDD \
+      -allowProvisioningUpdates -allowProvisioningDeviceRegistration build > .cbuild/xcode-appletv.log 2>&1
+    grep -E 'error:|BUILD (SUCCEEDED|FAILED)' .cbuild/xcode-appletv.log | sort -u | head -20
+    TVAPP=build/DeviceDD/Build/Products/Debug-appletvos/APRSERJi-tvOS.app
+    echo "== install on Apple TV =="
+    for line in $TVS; do
+      id=${line%%,*}
+      echo "-- Apple TV $id"
+      xcrun devicectl device install app --device "$id" "$TVAPP" && \
+      xcrun devicectl device process launch --terminate-existing --device "$id" com.kc9kko.APRSERJi
+    done
+  else
+    echo "No paired Apple TV is reachable (pair it in Xcode > Window > Devices and Simulators; Apple TV: Settings > Remotes and Devices > Remote App and Devices)."
+  fi
   echo "== finished =="
 } 2>&1 | tee $LOG

@@ -2,6 +2,7 @@ import SwiftUI
 import TOMLKit
 import UniformTypeIdentifiers
 
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 private struct PortableSettingsFile: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
     let data: Data
@@ -122,6 +123,7 @@ struct PortableServerEditor: View {
     }
 }
 
+#endif  // shared with the Apple TV app:
 enum PortablePortSettings {
     private static let profiles: [String: TncProfile] = [
         "Simply(KISS)": .simplyKiss, "KISS": .kiss, "AGW": .agw, "TEXT": .tnc2,
@@ -237,3 +239,5 @@ enum PortablePortSettings {
         return root.convert() + "\n"
     }
 }
+#if !os(tvOS)
+#endif

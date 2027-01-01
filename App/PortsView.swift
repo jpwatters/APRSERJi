@@ -168,6 +168,7 @@ enum PortStore {
     }
 }
 
+#if !os(tvOS)  // The port settings screen; Apple TV has no radio ports.
 /**
  * Setup ▸ Radio. On iPhone and iPad: one network software modem or TNC (Dire Wolf, UZ7HO, AGWPE, a KISS TNC on the
  * network). On the Mac: a workspace of named ports — network, serial/USB, Bluetooth Classic and Bluetooth LE.
@@ -420,3 +421,4 @@ private struct PortEditor: View {
         #endif
     }
 }
+#endif

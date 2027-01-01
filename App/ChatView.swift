@@ -2,6 +2,7 @@ import AprsCore
 import CoreLocation
 import SwiftUI
 
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 struct ChatView: View {
     let core: AppleAprs
     let account: String
@@ -182,6 +183,9 @@ struct ChatView: View {
     }
 }
 
+#endif  // shared with the Apple TV app:
 func normalizedCallsign(_ value: String) -> String {
     value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 }
+#if !os(tvOS)
+#endif

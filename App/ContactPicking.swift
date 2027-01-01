@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Apple TV has no Contacts.
 import Contacts
 import ContactsUI
 import SwiftUI
@@ -227,3 +228,4 @@ final class ContactDirectory: ObservableObject {
             .prefix(limit))
     }
 }
+#endif

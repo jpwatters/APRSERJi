@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 import AprsCore
 import CoreLocation
 import Foundation
@@ -263,3 +264,4 @@ enum DigitalLogParser {
         return Array(found.values).sorted { $0.callsign < $1.callsign }
     }
 }
+#endif

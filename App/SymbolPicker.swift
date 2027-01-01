@@ -1,5 +1,7 @@
 import SwiftUI
 
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
+#endif  // shared with the Apple TV app:
 /** Names for every symbol in the APRS primary (/) and alternate (\) tables. */
 enum AprsSymbolNames {
     static let primary: [Character: String] = [
@@ -40,6 +42,7 @@ enum AprsSymbolNames {
         table == "/" ? primary[symbol] : alternate[symbol]
     }
 }
+#if !os(tvOS)
 
 /** Every APRS symbol from both tables, with an optional overlay character on the alternate table. */
 struct SymbolPicker: View {
@@ -111,3 +114,4 @@ struct SymbolPicker: View {
         #endif
     }
 }
+#endif

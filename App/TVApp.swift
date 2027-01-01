@@ -1,5 +1,6 @@
 #if os(tvOS)
 import AprsCore
+import Combine
 import CoreLocation
 import MapKit
 import SwiftUI
@@ -302,7 +303,7 @@ struct TVStationCard: View {
             if !station.comment.isEmpty { Text(station.comment) }
             Text("\(Units.distance(Geo.distance(home, at), metric: metric)) \(Units.compass(Geo.bearing(from: home, to: at))) · heard \(station.heardAt.formatted(.relative(presentation: .named)))")
                 .foregroundStyle(.secondary)
-            if station.hasWeather, let t = station.temperatureC {
+            if station.hasWeather, let t = station.temperatureC?.doubleValue {
                 Text(metric ? String(format: "%.0f °C", t) : String(format: "%.0f °F", t * 9 / 5 + 32))
             }
             if let platform = station.platform { Text(platform).font(.caption).foregroundStyle(.secondary) }

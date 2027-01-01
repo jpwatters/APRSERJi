@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 import AprsCore
 import CoreLocation
 import SwiftUI
@@ -139,3 +140,4 @@ private struct Triangle: Shape {
         }
     }
 }
+#endif

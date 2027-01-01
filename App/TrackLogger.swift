@@ -3,6 +3,7 @@ import CoreLocation
 import Foundation
 import SwiftUI
 
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 /**
  * Daily GPX and CSV logs per station (and your own GPS fixes), in Documents/APRSERJi Logs. Each GPX file stays a
  * valid document after every point; old files are removed after the retention period.
@@ -191,3 +192,4 @@ struct WatchAlertSection: View {
         }
     }
 }
+#endif

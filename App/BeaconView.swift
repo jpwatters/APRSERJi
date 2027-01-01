@@ -119,6 +119,7 @@ enum BeaconSync {
     }
 }
 
+#if !os(tvOS)  // The beacon settings screen (Setup); the Apple TV app uses only BeaconSync above.
 /** The beacon sections of the Setup tab. */
 struct BeaconSections: View {
     let core: AppleAprs
@@ -371,3 +372,4 @@ struct BeaconSections: View {
         }
     }
 }
+#endif

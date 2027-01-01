@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 import AprsCore
 import Foundation
 import SwiftUI
@@ -454,4 +455,5 @@ struct SkyPlot: View {
         }
     }
 }
+#endif
 #endif

@@ -1,3 +1,4 @@
+#if !os(tvOS)  // Not part of the Apple TV app (TVApp.swift has its own screens).
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -223,3 +224,4 @@ struct ChannelsSection: View {
         }
     }
 }
+#endif
