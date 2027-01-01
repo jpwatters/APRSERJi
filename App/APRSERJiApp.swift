@@ -3,6 +3,7 @@ import MapKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+#if !os(tvOS)
 @main
 @MainActor
 struct APRSERJiApp: App {
@@ -41,6 +42,8 @@ struct APRSERJiApp: App {
         #endif
     }
 }
+
+#endif
 
 /** The app's name and version, as shown in the title bar: "APRSERJi 0.5.5". */
 enum AppInfo {
@@ -179,6 +182,8 @@ final class AprsModel: ObservableObject {
     }
 }
 
+// The iPhone, iPad and Mac window. Apple TV has its own interface (TVApp.swift).
+#if !os(tvOS)
 private struct StationMap: View {
     @ObservedObject var model: AprsModel
     @Environment(\.scenePhase) private var scenePhase
@@ -1531,6 +1536,8 @@ private struct StationMap: View {
 }
 
 /** One receive circle: a point and its range in miles. */
+#endif  // !os(tvOS): StationMap
+
 struct CoverageArea: Equatable {
     var name: String
     var coordinate: CLLocationCoordinate2D
@@ -1547,6 +1554,7 @@ enum RangeSetting {
     static func clamp(_ miles: Int) -> Int { min(1000, max(1, miles)) }
 }
 
+#if !os(tvOS)
 /** A compact miles field for the Map page. Out-of-range entries snap to 1–1000 when you finish editing. */
 private struct RangeField: View {
     let label: String
@@ -1614,6 +1622,8 @@ private struct MapCredits: View {
         }
     }
 }
+
+#endif
 
 /** The app's tabs in the order shown; the tags are the values `tab` takes. */
 struct AppTab: Identifiable {
