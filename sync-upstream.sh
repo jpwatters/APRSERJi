@@ -83,12 +83,14 @@ try:
 except FileNotFoundError:
     pass
 # Releases link and update check: this fork's releases.
-for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift", "App/QRZ.swift"):
+for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift", "App/QRZ.swift", "WidgetShared/WidgetStore.swift"):
     try:
         s = open(p).read(); before = s
         for old, new in (("https://github.com/kj4dxk/APRSERJi/releases", "https://github.com/jpwatters/APRSERJi/releases"),
                          ("/kj4dxk/APRSERJi/releases/tag/", "/jpwatters/APRSERJi/releases/tag/"),
                          ("api.github.com/repos/kj4dxk/APRSERJi/releases", "api.github.com/repos/jpwatters/APRSERJi/releases"),
+                         # The widgets' app group follows this fork's bundle ID.
+                         ('"group.org.aprserji.app"', '"group.com.kc9kko.APRSERJi"'),
                          # The QRZ.com password stays under this fork's Keychain service.
                          ('"org.aprserji.app.qrz"', '"com.kc9kko.APRSERJi.qrz"'),
                          # About and Check for updates: the Apple fork link opens the signed Mac releases.
@@ -99,7 +101,7 @@ for p in ("App/APRSERJiApp.swift", "App/ReleaseView.swift", "App/QRZ.swift"):
     except FileNotFoundError:
         pass
 PY
-  local files=(project.yml .github/workflows/apple.yml App/APRSERJiApp.swift App/ReleaseView.swift App/QRZ.swift README.md)
+  local files=(project.yml .github/workflows/apple.yml App/APRSERJiApp.swift App/ReleaseView.swift App/QRZ.swift WidgetShared/WidgetStore.swift README.md)
   if [ -n "$(git status --porcelain -- $files)" ]; then
     git add -- ${^files}(N)   # only the ones that exist
     git commit -q -m "Keep KC9KKO's bundle ID, signing team, releases and README notes; GitHub Actions builds only"

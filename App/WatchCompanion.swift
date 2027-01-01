@@ -57,13 +57,14 @@ final class WatchCompanion: NSObject {
 
     func tick(core: AppleAprs, account: String, canSend: Bool, connection: String,
               stations: [StationDetail], origin: CLLocationCoordinate2D?, revision: Int64) {
-        guard session != nil else { return }
         lastTick = Date()
         let commands = pending
         pending = []
         for command in commands { run(command, core: core, account: account) }
         checkAwaitedBeacon(core: core)
-        guard watchReady else { return }
+        // The same snapshot feeds the Watch and the widgets (which also reach Apple HomeView); iPad has no Watch.
+        let toWatch = session != nil && watchReady
+        guard toWatch || WidgetBridge.available else { return }
 
         if revision != loadedRevision && !loading && AprsProtocol.shared.validCallsign(value: account) {
             loading = true
@@ -89,6 +90,8 @@ final class WatchCompanion: NSObject {
         snapshot.beaconState = core.beaconState
         snapshot.lastBeacon = core.lastBeaconMillis > 0 ? Date(timeIntervalSince1970: Double(core.lastBeaconMillis) / 1000) : nil
         snapshot.nextBeacon = core.nextBeaconMillis > 0 ? Date(timeIntervalSince1970: Double(core.nextBeaconMillis) / 1000) : nil
+        WidgetBridge.publish(snapshot)
+        guard toWatch else { return }
 
         // Send when something changed, at most every 3 seconds (and at least every 2 minutes so ages stay fresh).
         var compare = snapshot
@@ -163,6 +166,16 @@ final class WatchCompanion: NSObject {
     }
 
     // MARK: Beacon now while the app is in the background
+
+    /** Beacon now for Siri and Shortcuts: connects just for it when the app isn't connected, as for the Watch. */
+    func beaconForIntent() async -> BeaconResult {
+        var taskId = UIBackgroundTaskIdentifier.invalid
+        taskId = UIApplication.shared.beginBackgroundTask(withName: "Beacon now from Siri") {
+            UIApplication.shared.endBackgroundTask(taskId)
+        }
+        defer { UIApplication.shared.endBackgroundTask(taskId) }
+        return await Self.backgroundBeacon(BeaconRequest())
+    }
 
     /**
      Connects with the saved passcode (unless already connected), beacons once and disconnects again if it

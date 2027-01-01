@@ -20,6 +20,12 @@ APRSERJi stores the station passcode in plaintext in `settings.toml`. Use **Save
 
 The **Settings** tab and the map's settings panel hold the callsign, server, port, messaging and passcode. The Settings tab also has **Save APRSERJi station profile** (the callsign, server and fixed position in APRSIS32's file format; never the passcode) and **Import APRSIS32 station profile**, which disconnects, loads the file and connects with it (or asks for the passcode if messaging is on and none is saved). The other tabs show only **Connect**/**Disconnect** and the status. On iPhone and iPad the Settings tab also has **Run in background** and **Keep running when locked**: iOS normally suspends the app seconds after it leaves the screen, which drops the APRS-IS connection; with these on, a low-power location stream keeps it running (the blue location indicator shows, and it uses more battery). Telling a lock from switching apps needs a device passcode.
 
+### Widgets and Siri
+
+On iPhone and iPad, APRSERJi has three widgets: **APRS status** (callsign, connection, last beacon and unread messages; also on the Lock Screen), **Nearby APRS stations** (closest stations with distance and direction) and **APRS messages** (the latest messages and the unread count). Their small sizes also appear on **Apple HomeView**, which shows a connected iPhone's or iPad's small widgets. The app updates them as it runs, so keep it open or turn on **Run in background** / **Keep running when locked**; a widget shows "As of" in orange when its information is more than half an hour old.
+
+Siri and the Shortcuts app can **Beacon now** (connecting just for the beacon if APRSERJi isn't connected), **Send an APRS message** to a callsign (queued until APRSERJi connects), **Read new APRS messages** and list **Nearby APRS stations**. Say, for example, "Beacon now with APRSERJi" or "Read my messages in APRSERJi".
+
 ## A tour of APRSERJi
 
 Screenshots from the Mac app, with a short note on what each screen does. The iPhone and iPad apps have the same screens.
